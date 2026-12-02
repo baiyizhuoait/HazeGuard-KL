@@ -796,6 +796,10 @@ html[data-theme="dark"] .hg-map-node {
 }
 @media (max-width: 580px) {
   .status-pill { display: none; }
+  /* 手机上图表刻度按 CSS 像素放大，10.5 会偏小；滑块的触摸高度也补到 36 */
+  .chart-host svg text { font-size: 12px; }
+  .scrubber-input { height: 36px; }
+  .btn-outline-sm, .btn-link { min-height: 40px; display: inline-flex; align-items: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

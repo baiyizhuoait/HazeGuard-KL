@@ -1,14 +1,14 @@
 {
   "module": "07 system analysis",
-  "generated_at": "2026-11-17T05:05:45.665370+00:00",
-  "git_commit": "9c1baede0a570f4efbcc0e1b5542b317e043b060",
+  "generated_at": "2026-12-02T13:29:19.841818+00:00",
+  "git_commit": "cad63dc42d4c5c9cfec476111bf092f8dd4b9f85",
   "code_sha256": "76ff3c56e7c04d8861583786f66a818e79f354ac3fb50dab353c36d4072bc552",
   "input_sha256": {
     "ordinal_probs_val_test": "d7a38174dddc8759931a38ea4677a358ae167af9fab77f546c1840f06de64f1a",
     "stage5_predictions": "9f9441dfeff8e8e84ed7c9a348ca778c4210b4d9a213ddc7690661861a250596",
-    "cost_thresholds": "19955e481e8b6a345fe0d0e11587535558b5749a9d59c6c382323453cbcc6b1e",
+    "cost_thresholds": "bf4312596768bae04399f5629a3426a44e6e78363f57f7641c460b6df4695260",
     "features_final": "e0f27fe33847f170cfb7b7690afed56407ea66cc7247ad3c9172eed9f517e8de",
-    "seam_report": "4e4c61e52d07773ce3b58a0bc6d4322bb5660c2a96bf5d83efe394e04b412e2e"
+    "seam_report": "5d6571dd57fd9512371a18c4a2ac1a5ca58d5fe56a34d1364bc21d84d8b902d1"
   },
   "rows_by_split": {
     "val": 16647,

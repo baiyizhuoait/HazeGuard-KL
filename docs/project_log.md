@@ -164,3 +164,33 @@ KD-01 随 QC 重建关闭，看板限制条改为仍然成立的版本。
 模型/消融/区间表、CONTRIBUTING 的可建模行数、01/05/06 三份交接，全部改到当前值。
 两条结论跟着改：M4 现在是 val 与 test 的 Macro-F1 双第一（高危召回仍输 M3），
 `hour_cos` 不再是「唯一有价值的修补」（KD-01 已关闭，6/8/12 段与 5/7/11 相同）。
+
+## 12-02：并入 07 的沉浸式前端（website/）
+
+7 号在 `feat/07-web-release`（1227942）交付了一个独立前端：623 个文件、121 MB、
+`src/` 四个 Python 文件、一个自带的静态服务器。全部落在 `website/` 下，没有改动任何既有文件，
+合并无冲突。
+
+前端不读仓库根目录的 `data/`、`models/`，而是读 `assets/07/releases/<sha>/` 里的冻结快照，
+启动时校验面板、特征表、区间数组、区间指标、校准文件四组指纹，任一不符就拒绝启动。
+当前快照指向 `a954dc0`（11-17 的 main）。
+
+**合并后实测遇到并修掉三处：**
+
+1. **区间整段消失。** 两份校准 JSON 在 Windows 上被 `core.autocrlf=true` 检出成 CRLF，
+   sha256 与记录的 LF 版本不符（记录 `c565c0c6…`，工作区 `a051e3e9…`），
+   前端的指纹校验因此把 adaptive 与 calibrated 两版都拒了。
+   这不是数据错：用仓库字节重算后指纹逐位吻合，且 PICP/MPIW 从区间数组独立复算
+   与记录值完全一致（0.9001 / 0.8809，宽度 25.19 / 31.74）。修法是加 `.gitattributes`
+   把 `json/csv/geojson` 标成 `-text`，并按仓库字节重写工作区。
+2. **stage7 指纹失效。** 上一步把 JSON 从 CRLF 改成 LF 后，`metrics_stage7.json` 记录的
+   `input_sha256.cost_thresholds` 与 `seam_report` 对不上，`test_cache_freshness` 失败。
+   重跑 `07_system_analysis.py`，只有 `generated_at`、`git_commit` 和这两个指纹变了，
+   全部指标逐位不变——反过来证明哈希问题只是换行符。
+3. **闸门禁词误报。** `check_merge_gate` 的 `agent` 匹配命中了三处正当用法：
+   HTTP 的 `User-Agent` 头、7 号自己声明禁词清单的 `website/src/config.py`、
+   以及 release 里 `data/manifest.json` 的冻结副本。已做窄口径修正：匹配前剥掉
+   `user-agent`，豁免声明禁词的配置，跳过 `website/assets/07/releases/` 这类产物快照。
+
+**未修、已记录**：`07_web_preview.py` 的报错文本让用户运行 `tools/07_sync_ui_release.py`，
+但该脚本没有入库（release 只能手工重建）。这条写进了 `website/README.md`。

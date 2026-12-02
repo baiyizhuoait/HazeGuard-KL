@@ -1,605 +1,1764 @@
-/* HazeGuard-KL / Member 7. Presentation only; saved predictions stay unchanged. */
-"use strict";
-const $ = (id) => document.getElementById(id);
-const S = { lang: document.documentElement.lang === "en" ? "en" : "zh", city: "KL_City", split: "test",
-  rule: "M5_val_tuned", mode: "current", index: 0, rows: [], audience: "daily", destination: "Port_Klang",
-  page: "explore", playing: false, motion: !matchMedia("(prefers-reduced-motion: reduce)").matches,
-  unsupported: null, comparison: false, snapshot: [], dismissed: new Set(), userLocation: null };
-const cities = {
-  KL_City: { name: "Kuala Lumpur", zhName: "吉隆坡", code: "KUL", zh: "城市中心", en: "The city centre", intro: "进入吉隆坡", story: ["建筑与绿意之间，是我们每天出发的地方。", "Between the skyline and the green, a place to begin your day."] },
-  Port_Klang: { name: "Port Klang", zhName: "巴生港", code: "PKG", zh: "港口与海岸", en: "The port & the coast", intro: "进入巴生港", story: ["从海岸到港区，关注同一片天空下的空气变化。", "From coast to harbour, another view of the air we share."] },
-  Sepang: { name: "Sepang", zhName: "雪邦", code: "SEP", zh: "城市南部", en: "The southern region", intro: "进入雪邦", story: ["向城市南部出发，给接下来的安排多一份参考。", "Head south with a little more perspective for the hours ahead."] }
-};
-// Campus point of interest in Bandar Sunsuria, Sepang. Values use the existing regional series.
-const campus = { lat: 2.832704, lon: 101.702764 };
-const campusName = () => L("厦门大学马来西亚分校", "Xiamen University Malaysia");
-const campusNote = () => L("雪邦区域参考 · 校园暂无独立监测或预测", "Sepang regional reference · no campus-specific readings or forecast");
-const regionFor = id => id === "XMUM" ? "Sepang" : id;
-const params = new URLSearchParams(location.search);
-const requestedPlace = params.get("place");
-const routePlace = requestedPlace === "XMUM" || Object.hasOwn(cities, requestedPlace) ? requestedPlace : null;
-const colors = ["#418f79", "#b59b4f", "#cc8655", "#b95e59"];
-const ruleColumns = { M5_val_tuned: "pred_m5_tuned", M5_fixed: "pred_m5_fixed", M6: "pred_m6", M7: "pred_m7" };
-const cache = new Map();
-let boot, map, tiles, markerGroup, locationMarker, destinationMarker, timer, toastTimer, snapshotSeq = 0, citySelectionSeq = 0;
-let introCity = "KL_City", traveling = false, finished = false, mapReady = false, introEpoch = 0;
-const L = (zh, en) => S.lang === "zh" ? zh : en;
-const icon = (name) => window.feather?.icons[name]?.toSvg({ width: 16, height: 16, "stroke-width": 1.7, "aria-hidden": "true" }) || "";
-const icons = () => window.feather?.replace({ "aria-hidden": "true" });
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const number = (v, digits = 1) => Number.isFinite(v) ? v.toFixed(digits) : "—";
-const levelOf = (v) => v == null ? null : boot.thresholds.filter((cut) => v >= cut).length;
-const levelName = (k) => k == null ? L("暂无数据", "Unavailable") : `L${k} · ${L(["低风险", "中等", "高风险", "很高风险"][k], ["Low", "Moderate", "High", "Very high"][k])}`;
-const row = () => S.rows[S.index];
-const timeLabel = (t) => t ? t.slice(0, 16).replace("T", " ") : "—";
-function toast(message) { $("toast").textContent = message; $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").hidden = true, 5500); }
-async function api(path) {
-  const response = await fetch(path, { cache: "no-store" });
-  const data = await response.json();
-  if (!response.ok) throw Error([data.error, data.recovery].filter(Boolean).join(" "));
-  return data;
-}
-async function series(city = S.city, split = S.split) {
-  city = regionFor(city);
-  const key = `${city}/${split}`;
-  if (!cache.has(key)) cache.set(key, api(`/api/series?node=${encodeURIComponent(city)}&split=${split}`).then(d => d.rows.map(values => Object.fromEntries(d.fields.map((f, i) => [f, values[i]])))).catch(error => { cache.delete(key); throw error; }));
-  return cache.get(key);
-}
-function stopPlayback() { S.playing = false; clearTimeout(timer); $("play").innerHTML = icon("play"); $("play").setAttribute("aria-label", L("播放历史回放", "Play historical replay")); }
-function refreshText() {
-  document.documentElement.lang = S.lang === "zh" ? "zh-CN" : "en";
-  document.querySelectorAll("[data-zh][data-en]").forEach(el => el.textContent = el.dataset[S.lang]);
-  $("place-search").placeholder = L("想了解哪里的空气？", "Where would you like to explore?");
-  $("place-search").setAttribute("aria-label", L("搜索支持的地点", "Search supported places"));
-  $("motion").title = S.motion ? L("关闭动效", "Reduce motion") : L("开启动效", "Enable motion");
-  $("motion").setAttribute("aria-label", $("motion").title);
-  $("motion").setAttribute("aria-pressed", String(S.motion));
-  $("intro-again").title = L("城市开场", "City introduction");
-  $("step-back").disabled = S.index <= Number($("time-slider").min);
-  $("step-forward").disabled = S.index >= Number($("time-slider").max);
-  $("skip-intro").innerHTML = L("直接进入地图", "Skip to map") + " " + icon("arrow-up-right");
-  $("enter-city").innerHTML = L(cities[introCity].intro, `Explore ${cities[introCity].name}`) + " " + icon("arrow-up-right");
-  $("version-note").textContent = L(`当前历史实验：${boot.version.commit ? "QC 重评版 · " + boot.version.commit.slice(0, 7) : "原冻结版"}。数据截止 ${boot.version.periodEnd?.slice(0,10)}。特征指纹：`, `Historical experiment: ${boot.version.label}, ${boot.version.commit?.slice(0,7) || "local"}. Through ${boot.version.periodEnd?.slice(0,10)}. Feature fingerprint: `) + boot.version.featureHash.slice(0, 12) + "…";
-  document.querySelector(".wind-key").hidden=S.mode!=="current";
-  $("legend-title").textContent = S.mode === "current" ? L("所选时刻空气等级", "Issue-time levels") : L("三小时预测 · 仅三受体", "+3h forecast · 3 receptors");
-  document.querySelector(".archive-pill b").textContent = S.page === "latest" ? L("外部 CAMS 预报", "External CAMS") : S.page === "explore" ? L("历史回放", "Historical replay") : L("项目资料", "Project evidence");
-  $("version-button").innerHTML = (S.page === "latest" ? "CAMS / latest" : boot.version.commit ? "QC / " + boot.version.commit.slice(0,7) : "Historical / v1") + " " + icon("info");
-}
-function showPage(name) {
-  $("city-journal").hidden = name !== "explore";
-  S.page = name;
-  window.syncCityPanorama?.();
-  $("version-button").innerHTML = (name === "latest" ? "CAMS / latest" : boot.version.commit ? "QC / " + boot.version.commit.slice(0,7) : "Historical / v1") + " " + icon("info");
-  document.querySelector(".archive-pill b").textContent = name === "latest" ? L("外部 CAMS 预报", "External CAMS") : name === "explore" ? L("历史回放", "Historical replay") : L("项目资料", "Project evidence");
-  if (name !== "about") releaseOrbit?.();
-  if (name === "latest") window.refreshLiveAir?.();
-  else if (name === "explore") renderCard();
-  document.querySelectorAll(".page").forEach(el => { const active = el.id === `${name}-page`; el.classList.toggle("active", active); el.hidden = !active; });
-  syncLandmarkCovers();
-  document.querySelectorAll(".nav-item").forEach(el => el.classList.toggle("active", el.dataset.page === name));
-  if (name === "explore") { requestAnimationFrame(() => { map?.invalidateSize(); drawTrend(); }); }
-  else { stopPlayback(); window.scrollTo({ top: 0, behavior: S.motion ? "smooth" : "instant" }); }
-}
-async function selectCity(place, { keepTime = true, displayName = null, fly = true } = {}) {
-  const city = regionFor(place);
-  stopPlayback();
-  const selectionSeq = ++citySelectionSeq;
-  const wanted = keepTime && row() ? row().timestamp : boot.defaultTime;
-  $("place-card").setAttribute("aria-busy", "true");
-  try {
-    const rows = await series(city);
-    if (selectionSeq !== citySelectionSeq) return;
-    if (locationMarker && map) {map.removeLayer(locationMarker); locationMarker=null;}
-    S.place = place; S.city = city; window.renderLiveAir?.(); S.unsupported = null; S.displayName = displayName;
-    S.rows = rows;
-    let idx = rows.findIndex(r => r.timestamp === wanted);
-    if (idx < 0) {
-      idx = Math.max(0, rows.findIndex(r => r.timestamp >= wanted));
-      if (idx === 0 && wanted > rows.at(-1).timestamp) idx = rows.length - 1;
-      if (keepTime && wanted !== boot.defaultTime) toast(L("该区域此时无保存预测，已切换到最近的可用时刻。", "No saved forecast for that issue time; switched to the nearest available hour."));
-    }
-    S.index = idx;
-    const n = place === "XMUM" ? campus : boot.cities.find(n => n.id === city);
-    if (map && fly) {
-      const point = map.project([n.lat, n.lon], 11);
-      const mobile = innerWidth <= 760;
-      point.x += mobile ? 0 : 190;
-      point.y += mobile ? 15 : 65;
-      map.flyTo(map.unproject(point, 11), 11, { animate: S.motion, duration: 1.1 });
-    }
-    document.querySelectorAll("[data-city]").forEach(b => b.classList.toggle("active", b.dataset.city === place));
-    $("time-slider").max = rows.length - 1;
-    $("replay-date").min = rows[0].timestamp.slice(0, 10); $("replay-date").max = rows.at(-1).timestamp.slice(0, 10);
-    $("timeline-start").textContent = rows[0].timestamp.slice(0, 10); $("timeline-end").textContent = rows.at(-1).timestamp.slice(0, 10);
-    render();
-  } catch (err) { toast(err.message); } finally { if (selectionSeq === citySelectionSeq) $("place-card").removeAttribute("aria-busy"); }
-}
-function setIndex(value, fromPlayback = false) {
-  if (!fromPlayback) stopPlayback();
-  const previous = row(), previousIndex = S.index;
-  S.index = Math.max(0, Math.min(S.rows.length - 1, Number(value)));
-  const elapsed = previous && Math.abs(Date.parse(row().timestamp + "+08:00") - Date.parse(previous.timestamp + "+08:00"));
-  const gap = elapsed > Math.abs(S.index - previousIndex) * 3600000;
-  $("gap-note").textContent = gap ? L("已跳过无预测的小时", "Skipped hours without forecasts") : "";
-  render();
-}
-function showReplayTime(sample) {
-  const issue = sample.timestamp.slice(11,16), valid = sample.valid_time.slice(11,16);
-  const nextDay = sample.valid_time.slice(0,10) !== sample.timestamp.slice(0,10);
-  $("replay-hour").value = issue;
-  $("time-slider").setAttribute("aria-valuetext",timeLabel(sample.timestamp)+" MYT");
-  $("time-relationship").textContent = L("发布 ","Issued ")+issue+" → "+L("有效 ","valid ")+(nextDay ? L("次日 ","next day ") : "")+valid;
-}
-function render() {
-  const r = row(); if (!r) return;
-  const day=r.timestamp.slice(0,10),slider=$("time-slider");
-  let begin=S.index,end=S.index;
-  while(begin>0 && S.rows[begin-1].timestamp.startsWith(day))begin--;
-  while(end+1<S.rows.length && S.rows[end+1].timestamp.startsWith(day))end++;
-  slider.min=begin;slider.max=end;slider.disabled=begin===end;
-  $("timeline-start").textContent=S.rows[begin].timestamp.slice(11,16);
-  $("timeline-end").textContent=S.rows[end].timestamp.slice(11,16);
-  $("play").disabled=begin===end;
-  slider.value = S.index; $("replay-date").value = day;
-  showReplayTime(r);
-  refreshText(); renderCard(); renderJournal(); drawTrend(); refreshSnapshot(); if (S.comparison) renderComparison();
-}
-function renderCard() {
-  const r = row(); if (!r) return;
-  const c = cities[S.city];
-  $("city-name").textContent = S.place === "XMUM" ? campusName() : S.displayName || c.name;
-  $("city-subtitle").textContent = S.place === "XMUM" ? campusNote() : L(`${c.zh} · 关联 ${S.city}`, `${c.en} · ${S.city}`);
-  $("place-code").textContent = S.place === "XMUM" ? "XMUM" : c.code;
-  const campusContext = S.place === "XMUM" || routePlace === "XMUM";
-  $("campus-reference").hidden = !(campusContext && (S.unsupported || S.place === "XMUM"));
-  $("return-campus").hidden = !S.unsupported;
-  $("campus-reading").hidden = !(S.unsupported && S.city==="Sepang");
-  $("campus-reading").textContent=L("发布时刻 ","At issue time ")+number(r.pm2_5)+" µg/m³ · +3h "+number(r.reg)+" µg/m³";
-  const pic=$("replay-activity-art");
-  function hideActivityArt(){
-    pic.hidden=true;delete pic.dataset.requested;delete pic.dataset.shown;
-    pic.getAnimations().forEach(a=>a.cancel());
-  }
-  if (S.unsupported) {
-    hideActivityArt();
-    $("place-code").textContent = "—";
-    $("city-name").textContent = L("所选地点", "Selected location");
-    $("city-subtitle").textContent = S.unsupported.label;
-    $("change-summary").textContent = L("当前地点未核实数据覆盖。", "Data coverage is unverified at this location."); $("current-pm").textContent = "—"; $("current-level").textContent = L("覆盖未核实", "Coverage unverified");
-    $("forecast-pm").textContent = "—"; $("forecast-level").textContent = L("暂无预测", "No forecast");
-    $("trend").textContent = "—"; $("care-copy").textContent = L("请手动选择三个支持区域之一，查看配套的历史数据。", "Choose one of the three supported regions to view its saved historical data.");
-    $("interval-copy").textContent = L("尚未核实该位置所对应的格点，未使用最近节点替代。", "The grid association is unverified. No nearest-node forecast has been substituted.");
-    $("probability-copy").textContent = ""; $("node-scale").textContent = ""; $("actual-copy").textContent = L("该位置暂无配套结果。", "No matching outcome for this location.");
-    $("risk-notice").hidden = true; document.body.dataset.risk = "0"; return;
-  }
-  const current = levelOf(r.pm2_5), forecast = r[ruleColumns[S.rule]], active = S.mode === "current" ? current : forecast;
-  if (S.page === "explore") document.body.dataset.risk = active ?? 0;
-  $("place-card").style.setProperty("--risk", colors[current ?? 0]);
-  $("place-card").style.setProperty("--forecast-risk", colors[forecast]);
-  $("current-pm").textContent = number(r.pm2_5); $("current-level").textContent = levelName(current);
-  $("forecast-pm").textContent = number(r.reg); $("forecast-level").textContent = levelName(forecast);
-  const delta = r.reg - r.pm2_5;
-  $("change-summary").textContent = L(`当前${levelName(current)} → 三小时后${levelName(forecast)}。${forecast > current ? "为接下来的出行多留一份关注。" : forecast < current ? "预测等级降低，出发前仍可再核对。" : "预测等级保持，安排从容一些。"}`, `Now ${levelName(current)} → +3h ${levelName(forecast)}. ${forecast > current ? "Give your next outing a little extra care." : forecast < current ? "A lower forecast level; check again before heading out." : "The forecast stays in the same level."}`);
-  $("trend").innerHTML = icon(delta > 0 ? "trending-up" : delta < 0 ? "trending-down" : "minus") + `<span>${delta > 0 ? "+" : ""}${number(delta)}</span>`;
-  $("trend").title = L("M5 浓度预测与当前浓度之差", "M5 concentration forecast minus issue-time concentration");
-  const advice = boot.advice[S.lang]?.[forecast] || ["", ""];
-  const context = S.audience === "family" ? L("带孩子出发，为休息与行程调整留些余地。", "With children, leave room for rest and changes of plan. ")
-    : S.audience === "elders" ? L("与长者同行，先商量活动节奏与个人需要。", "With older adults, consider personal needs and a comfortable pace. ")
-    : S.audience === "school" ? L("为集体活动预留调整空间。", "Leave room to adjust group activities. ")
-    : S.audience === "outdoor" ? L("出发前，留意活动强度与休息安排。", "Before heading out, consider exertion and breaks. ") : "";
-  if(Number.isInteger(forecast) && forecast>=0 && forecast<4){
-    const companions=S.audience==="elders";
-    const choices=companions ? outingPairs.elders[forecast]
-      : S.audience==="family" ? [["familywalk"],["familywalk","puzzle"],["puzzle"],["puzzle"]][forecast]
-      : [["tennis","cycle","run"],["cycle","stroll"],["swim","gym"],["rest","stretch"]][forecast];
-    const activity=choices[activityChoice(r.valid_time,S.city,S.audience,choices.length)];
-    const [zh,en,tipZh,tipEn]=companions ? liveActivities[activity] : outings[activity].slice(1);
-    const src=companions ? "activities/films/"+liveActivities[activity][4]+".jpg"
-      : "activities/"+activity+(activityArt.has(activity)?"":"-cool")+".webp";
-    pic.hidden=false;
-    changeActivityVisual(pic,activity,src,()=>{pic.src=src;pic.alt=L(zh,en);});
-    if(pic.dataset.shown===activity)pic.alt=L(zh,en);
-    $("care-copy").textContent=L(tipZh,tipEn);
-  } else {hideActivityArt();$("care-copy").textContent = context + advice[S.audience === "daily" ? 0 : 1];}
-  const bundle = boot.interval, key = bundle.version === "adaptive" ? "overall" : "calibrated";
-  if (bundle.version && r.cal_lo != null) {
-    const stats = bundle.metrics.test[key], byNode = bundle.metrics.test.by_node[S.city];
-    const nodeStats = bundle.version === "adaptive" ? byNode : byNode.calibrated;
-    $("interval-copy").textContent = L(
-      `M5 ${bundle.version === "adaptive" ? "自适应" : "固定宽度"}区间 ${number(r.cal_lo)}–${number(r.cal_hi)} µg/m³。目标覆盖 90%；历史测试总体 ${(stats.PICP * 100).toFixed(1)}%，本区域 ${(nodeStats.PICP * 100).toFixed(1)}%。不保证单次预测或未来覆盖率。`,
-      `M5 ${bundle.version} interval ${number(r.cal_lo)}–${number(r.cal_hi)} µg/m³. Target 90%; historical test coverage ${(stats.PICP * 100).toFixed(1)}% overall, ${(nodeStats.PICP * 100).toFixed(1)}% at this node. No individual or future guarantee.`);
-  } else $("interval-copy").textContent = L("无配套校准区间。原始树间离散范围不能作为可靠置信区间。", "No matching calibrated interval. Raw tree spread is not a reliable confidence interval.");
-  $("probability-copy").textContent = L("M6 四级概率（沿用 pre-QC 模型，与 QC 重训 M5 来源不同）：", "M6 class probabilities (pre-QC model, separate from QC-refitted M5 concentration): ") + [0, 1, 2, 3].map(k => `L${k} ${(r[`p${k}`] * 100).toFixed(1)}%`).join(" · ");
-  $("node-scale").textContent = L(`判定规则 ${S.rule}。CAMS 区域模式数据（约 45 km 原生尺度）；位置标记是采样坐标，未经核实的格点边界不作覆盖承诺。`, `Decision rule ${S.rule}. CAMS regional model data (~45 km native scale); markers are sampling coordinates, not verified coverage boundaries.`);
-  $("actual-copy").textContent = L(`在 ${timeLabel(r.valid_time)}，保存的实际结果为 ${number(r.target_pm25_3h)} µg/m³，${levelName(r.y_true)}。这是回放中已经知道的 CAMS 结果。`, `At ${timeLabel(r.valid_time)}, the saved CAMS outcome was ${number(r.target_pm25_3h)} µg/m³, ${levelName(r.y_true)}. Revealed retrospectively.`);
-  $("valid-time").textContent = L(`预测有效于 ${timeLabel(r.valid_time)} · MYT`, `Forecast valid ${timeLabel(r.valid_time)} · MYT`);
-  const alertCurrent = S.mode === "current" && current >= 2;
-  const alertLevel = alertCurrent ? current : forecast;
-  const noticeKey = `${S.city}/${S.rule}/${S.mode}/${r.timestamp}`;
-  $("risk-notice").hidden = alertLevel < 2 || S.dismissed.has(noticeKey);
-  $("risk-notice").style.setProperty("--alert-risk", colors[alertLevel]);
-  $("risk-notice-text").textContent = alertCurrent
-    ? L(`所选时刻达到${current === 3 ? "很高" : "高"}风险 · ${r.timestamp.slice(11, 16)} MYT`, `${current === 3 ? "Very high" : "High"} risk at issue time · ${r.timestamp.slice(11, 16)} MYT`)
-    : L(`三小时后的预测达到${forecast === 3 ? "很高" : "高"}风险 · ${r.valid_time.slice(11, 16)} MYT`, `${forecast === 3 ? "Very high" : "High"} risk forecast for ${r.valid_time.slice(11, 16)} MYT`);
-}
-function drawTrend(index = S.index) {
-  const entries = S.unsupported ? [] : S.rows.slice(Math.max(0,index-23), index+1);
-  forecastCurve("archive-curve", entries.map(r => ({time:Date.parse(r.valid_time+"+08:00"),pm:r.reg})),
-    L("历史回放 · M5 三小时预测，按预测有效时刻排列","Replay · M5 three-hour forecasts by valid time"), entries.length-1, S.city);
-}
-function fitRegions(animate = true) {
-  if (!map) return;
-  const mobile = innerWidth <= 760;
-  map.fitBounds(boot.cities.map(n => [n.lat, n.lon]), {
-    paddingTopLeft: mobile ? [95, 155] : [160, 185],
-    paddingBottomRight: mobile ? [70, 70] : [445, 205],
-    maxZoom: 11, animate: animate && S.motion, duration: 1
-  });
-}
-function initMap() {
-  if (!window.L) { $("map-notice").hidden = false; $("map-notice").textContent = L("地图组件不可用，仍可通过地点按钮查看完整数据。", "Map unavailable. Region shortcuts and data remain available."); return; }
-  map = window.L.map("map", { zoomControl: false, attributionControl: true, minZoom: 8, maxZoom: 14, preferCanvas: true }).setView([3.08, 101.68], 11);
-  tiles = window.L.tileLayer("tiles/{z}/{x}/{y}.png", { minNativeZoom: 9, maxNativeZoom: 11, minZoom: 8, maxZoom: 14,
-    attribution: 'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors' }).addTo(map);
-  window.L.tileLayer("labels/{z}/{x}/{y}.png", { minNativeZoom: 9, maxNativeZoom: 11, minZoom: 8, maxZoom: 14, opacity: .72 }).addTo(map);
-  fitRegions(false);
-  let tileErrors = 0;
-  tiles.on("tileerror", () => { tileErrors++; if (tileErrors >= 3) { $("map-notice").hidden = false; $("map-notice").textContent = L("已超出本地底图范围，数据仍可用；点击归位查看大吉隆坡。", "Outside the bundled map area. Data remains available; recenter on Greater KL."); } });
-  window.L.marker([campus.lat, campus.lon], { title: "Xiamen University Malaysia (XMUM)", zIndexOffset: 800,
-    icon: window.L.divIcon({className: "campus-pin", html: "<span>◆ XMUM</span>", iconSize:[76,28], iconAnchor:[4,40]})
-  }).addTo(map).on("click", () => selectCity("XMUM"));
-  markerGroup = window.L.layerGroup().addTo(map);
-  map.on("click", e => {
-    S.unsupported = { label: `${e.latlng.lat.toFixed(4)}° N, ${e.latlng.lng.toFixed(4)}° E` };
-    if (locationMarker) map.removeLayer(locationMarker);
-    locationMarker = window.L.circleMarker(e.latlng, { radius: 7, color: "#3b7ba5", weight: 2, fillOpacity: .2 }).addTo(map);
-    stopPlayback(); renderCard(); drawTrend(); paintMarkers(); if (S.comparison) renderComparison();
-    toast(L("此位置的格点关联尚未核实。请选择 KL、Port Klang 或 Sepang 查看预测。", "Grid association is unverified. Select KL, Port Klang or Sepang for forecasts."));
-  });
-  map.on("moveend zoomend", () => { mapReady = true; }); mapReady = true;
-}
-async function refreshSnapshot() {
-  const r = row(); if (!r) return;
-  const snapshotKey = `${r.timestamp}/${S.mode}/${S.rule}`;
-  const seq = ++snapshotSeq;
-  if (S.snapshotKey === snapshotKey) { $("map").classList.remove("updating-snapshot"); paintMarkers(); renderJournal(); return; }
-  $("map").classList.add("updating-snapshot");
-  try {
-    const snapshot = await api(`/api/snapshot?time=${encodeURIComponent(r.timestamp)}&mode=${S.mode}&rule=${S.rule}`);
-    if (seq !== snapshotSeq) return;
-    $("map").classList.remove("updating-snapshot");
-    window.paintReplayAreas?.(snapshot);
-    S.snapshot = snapshot; S.snapshotKey = snapshotKey; paintMarkers(); renderJournal();
-  } catch (err) { if (seq === snapshotSeq) toast(L("地图数据暂不可用：", "Map data unavailable: ") + err.message); }
-}
-function paintMarkers() {
-  if (!map || !markerGroup) return;
-  markerGroup.clearLayers();
-  const context = $("network-context").checked;
-  for (const node of S.snapshot) {
-    if (node.role !== "receptor" && !context) continue;
-    const color = node.level == null ? "#9da9a7" : colors[node.level];
-    if (Number.isFinite(node.windDirection) && node.windSpeed>0 && S.mode==="current") {
-      const to=(node.windDirection+180)%360;
-      window.L.marker([node.lat,node.lon],{interactive:false,keyboard:false,
-        icon:window.L.divIcon({className:"wind-glyph",html:`<span style="transform:rotate(${to}deg)">↑</span>`,iconSize:[22,22],iconAnchor:[11,43]})}).addTo(markerGroup);
-    }
-    if (node.role === "receptor") {
-      const label = `<div class="node-label ${S.city === node.id && !S.unsupported ? "selected" : ""}" style="--node-color:${color}"><span class="dot"></span>${esc(cities[node.id].name)}<span class="pin-value">${number(node.pm, 0)}</span><small>${node.level == null ? "—" : `L${node.level}`}</small></div>`;
-      const marker = window.L.marker([node.lat, node.lon], { icon: window.L.divIcon({ html: label, className: "city-marker", iconSize: [180, 36], iconAnchor: [90, 18] }), keyboard: true, title: cities[node.id].name, zIndexOffset: S.city === node.id ? 500 : 100 }).addTo(markerGroup);
-      marker.on("click", () => selectCity(node.id));
-    } else {
-      const marker = window.L.circleMarker([node.lat, node.lon], { radius: 5, color: "#fff", weight: 1.5, fillColor: color, fillOpacity: .85 }).addTo(markerGroup);
-      marker.bindTooltip(`${esc(node.id.replaceAll("_", " "))}<br>${S.mode === "current" ? `${number(node.pm)} µg/m³ · ${levelName(node.level)}` : L("暂无三小时预测", "No three-hour forecast")}`);
-      marker.on("click", () => toast(L("此节点用于区域背景展示，暂无三小时预测。", "This is a context node without a three-hour forecast.")));
-    }
-  }
-  if (destinationMarker) map.removeLayer(destinationMarker);
-  if (S.comparison && S.destination !== S.city) {
-    const d = S.destination === "XMUM" ? campus : boot.cities.find(n => n.id === S.destination);
-    destinationMarker = window.L.circleMarker([d.lat, d.lon], { radius: 23, weight: 1.5, color: "#5993b1", fillOpacity: .035, dashArray: "3 5", interactive: false }).addTo(map);
-  }
-}
-async function renderComparison() {
-  const wanted = row().timestamp, destination = S.destination;
-  try {
-    const data = await series(regionFor(destination)), match = data.find(r => r.timestamp === wanted);
-    if (destination !== S.destination || wanted !== row().timestamp || !S.comparison) return;
-    if (S.unsupported) { $("comparison-copy").textContent = L("当前位置覆盖未核实，请先手动选择支持区域。", "Current-location coverage is unverified. Select a supported origin region first."); return; }
-    if (regionFor(destination) === S.city) { $("comparison-copy").textContent = L("两地使用同一区域数据，没有独立的空气差异。", "Both places use the same regional data; no independent air-quality difference."); return; }
-    if (!match) { $("comparison-copy").textContent = L("目的地在此时刻暂无配套预测。", "No matching destination forecast for this issue time."); return; }
-    const origin = row(), diff = match.reg - origin.reg;
-    $("comparison-copy").textContent = L(`${(destination === "XMUM" ? campusName()+" (Sepang)" : cities[destination].name)}：当前 ${number(match.pm2_5)} µg/m³，三小时后 ${levelName(match[ruleColumns[S.rule]])}。M5 预测浓度比所选区域${diff >= 0 ? "高" : "低"} ${number(Math.abs(diff))} µg/m³。`, `${(destination === "XMUM" ? campusName()+" (Sepang)" : cities[destination].name)}: now ${number(match.pm2_5)} µg/m³; +3h ${levelName(match[ruleColumns[S.rule]])}. M5 forecast is ${number(Math.abs(diff))} µg/m³ ${diff >= 0 ? "higher" : "lower"} than the selected origin.`);
-    paintMarkers();
-  } catch (err) { $("comparison-copy").textContent = err.message; }
-}
-function performSearch() {
-  const query = $("place-search").value.trim().toLowerCase();
-  if (!query) { $("search-results").hidden = true; return; }
-  const results = [];
-  const aliases = { KL_City: ["吉隆坡", "kl", "市中心"], Port_Klang: ["巴生港", "港口"], Sepang: ["雪邦", "布城"] };
-  for (const node of boot.cities) {
-    const names = [cities[node.id].name, ...node.members.map(s => s.replaceAll("_", " ")), ...aliases[node.id]];
-    const matched = names.find(n => n.toLowerCase().includes(query));
-    if (matched) results.push({ id: node.id, label: matched });
-  }
-  if (["xmum","xiamen university malaysia","厦门大学马来西亚分校","厦大马校","厦大"].some(name => name.includes(query))) results.push({id:"XMUM",label:campusName()});
-  const container = $("search-results"); container.hidden = false; container.replaceChildren();
-  if (!results.length) { const p = document.createElement("p"); p.textContent = L("暂无已核实的区域关联。支持吉隆坡、巴生港和雪邦；不会自动使用远处节点。", "No verified regional association. Search Kuala Lumpur, Port Klang or Sepang; no distant node is substituted."); container.append(p); return; }
-  for (const result of results) {
-    const button = document.createElement("button"); button.innerHTML = `<span>${esc(result.label)}</span><small>${esc(cities[regionFor(result.id)].name)} · ${L("区域数据", "Regional data")}</small>`;
-    button.onclick = () => { container.hidden = true; $("place-search").value = ""; selectCity(result.id, { displayName: result.label === cities[regionFor(result.id)].name ? null : result.label }); };
-    container.append(button);
-  }
-}
-function locate() {
-  if (!navigator.geolocation) return toast(L("此浏览器不支持定位，请手动选择区域。", "Location is unavailable; choose a region manually."));
-  $("locate").disabled = true;
-  navigator.geolocation.getCurrentPosition(position => {
-    $("locate").disabled = false;
-    const { latitude, longitude } = position.coords;
-    S.userLocation = { lat: latitude, lon: longitude }; S.unsupported = { label: L("你的设备位置 · 格点覆盖未核实", "Your device location · grid coverage unverified") };
-    if (map) {
-      if (locationMarker) map.removeLayer(locationMarker);
-      locationMarker = window.L.circleMarker([latitude, longitude], { radius: 7, weight: 2, color: "#477ea1", fillOpacity: .25 }).addTo(map).bindTooltip(L("我的位置", "My location"));
-      const inView = latitude > 2.4 && latitude < 3.6 && longitude > 100.9 && longitude < 102.2;
-      if (inView) map.panTo([latitude, longitude], { animate: S.motion });
-      else toast(L("你的位置在本地地图支持范围之外。可手动选择三个区域查看数据。", "Your position is outside the bundled map area. Choose one of the three regions for data."));
-    }
-    renderCard(); drawTrend(); if (S.comparison) renderComparison();
-    toast(L("已取得位置。真实格点边界尚未核实，请手动选择对应的支持区域。", "Location obtained. Grid boundaries are unverified; choose a supported region manually."));
-  }, error => { $("locate").disabled = false; toast(L(error.code === 1 ? "你未允许定位，仍可搜索或手动选择区域。" : "暂时无法取得位置，仍可搜索或手动选择区域。", "Location unavailable or declined. Search or select a region manually.")); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
-}
-function jumpToDate() {
-  const date = $("replay-date").value, hour = $("replay-hour").value.slice(0, 2);
-  if (!date || !hour) return;
-  const wanted = `${date}T${hour}:00:00`, exact = S.rows.findIndex(r => r.timestamp === wanted);
-  if (exact >= 0) setIndex(exact);
-  else if (S.rows.some(r=>r.timestamp.startsWith(date))) {
-    const nearby=S.rows.reduce((best,r,i)=>r.timestamp.startsWith(date) && (best<0 || Math.abs(Number(r.timestamp.slice(11,13))-Number(hour))<Math.abs(Number(S.rows[best].timestamp.slice(11,13))-Number(hour)))?i:best,-1);
-    setIndex(nearby);toast(L("已选该日最近的可用小时。","Showing the nearest available hour on this date."));
-  }
-  else { toast(L("此小时没有保存的预测，请选择其他时刻。", "No saved prediction for this hour. Please choose another time.")); render(); }
-}
-function playTick() {
-  if (!S.playing) return;
-  if (S.index >= Number($("time-slider").max)) return stopPlayback();
-  setIndex(S.index + 1, true);
-  timer = setTimeout(playTick, 1100);
-}
-function exportCSV() {
-  const r = row(), begin = Date.parse(r.timestamp + "+08:00") - 72 * 3600000;
-  const fields = ["timestamp", "valid_time", "pm2_5", "reg", ruleColumns[S.rule], "cal_lo", "cal_hi", "y_true"];
-  const records = S.rows.slice(0, S.index + 1).filter(p => Date.parse(p.timestamp + "+08:00") >= begin);
-  const csv = [fields.join(","), ...records.map(p => fields.map(k => p[k] ?? "").join(","))].join("\r\n");
-  const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a"); a.href = url; a.download = `HazeGuard_${S.city}_${r.timestamp.slice(0, 13).replaceAll(":", "-")}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-let momentsKey = "";
-function renderJournal() {
-  const r=row();if(!r)return;
-  $("journal-time").textContent=`${timeLabel(r.timestamp)} MYT · ${S.mode === "current" ? L("所选时刻","At issue time") : L("三小时预测","+3h forecast")}`;
-  const ready=S.snapshotKey===`${r.timestamp}/${S.mode}/${S.rule}`;
-  $("city-glance").innerHTML=[[S.city,cities[S.city]]].map(([id,c])=>{
-    const n=ready?S.snapshot.find(n=>n.id===id):null;
-    return `<button class="glance-card ${S.city===id&&!S.unsupported?"selected":""}" data-glance="${id}"><img src="posters/${id}.jpg" alt="${esc(c.name)} · Google Earth"><div><span class="eyebrow">${c.code} / ${esc(L(c.zh,c.en))}</span><h3>${c.name}</h3><p>${esc(L(...c.story))}</p><div class="glance-reading"><span>${n?number(n.pm):"—"}<small>µg/m³</small></span><b style="color:${colors[n?.level]||"#73898d"}">${n?levelName(n.level):L("等待配套数据","Awaiting data")}</b>${icon("arrow-up-right")}</div></div></button>`;
-  }).join("");
-  document.querySelectorAll("[data-glance]").forEach(b=>b.onclick=()=>{selectCity(S.place || b.dataset.glance);$("explore-page").scrollIntoView({behavior:S.motion?"smooth":"auto"});});
-  const key=`${S.city}/${S.split}/${S.rule}/${S.lang}`;
-  if(momentsKey===key)return;momentsKey=key;
-  const column=ruleColumns[S.rule],valid=S.rows.map((r,i)=>({r,i,d:r.reg-r.pm2_5})).filter(x=>Number.isFinite(x.d));
-  const unused=new Set();
-  const definitions=[
-    {zh:"预测上升的一刻",en:"A forecast rise",desc:L("按预测浓度与发布时刻浓度之差排序。","Ranked by forecast minus issue-time concentration."),score:x=>x.d,accept:x=>x.d>0},
-    {zh:"预测回落的一刻",en:"A forecast easing",desc:L("观察预测回落，实际结果仍保持折叠。","Explore a forecast decrease; outcomes remain concealed."),score:x=>-x.d,accept:x=>x.d<0},
-    {zh:"高预测等级的一刻",en:"A higher forecast level",desc:L("按当前规则的预测等级、再按预测浓度排序。","Ranked by selected-rule level, then forecast concentration."),score:x=>x.r[column]*10000+x.r.reg,accept:x=>true}
+(() => {
+  'use strict';
+
+  const FB = window.HG_FALLBACK || {};
+  const AREAS = [
+    { id: 'KL_City', zh: '吉隆坡', en: 'Kuala Lumpur', subZh: '市区 · 关联 Shah Alam / PJ', subEn: 'City · incl. Shah Alam / PJ', lat: 3.107, lon: 101.726,
+      aliases: ['kuala lumpur', 'kl', '吉隆坡', '市中心', 'batu muda', 'petaling jaya', 'pj', 'shah alam', '莎阿南'] },
+    { id: 'Port_Klang', zh: '巴生港', en: 'Port Klang', subZh: '港口海岸 · 独立格点', subEn: 'Port & coast · independent grid', lat: 3.000, lon: 101.392,
+      aliases: ['port klang', '巴生港', '巴生', 'klang', '港口'] },
+    { id: 'Sepang', zh: '雪邦', en: 'Sepang', subZh: '南部 · 关联 Putrajaya / Banting', subEn: 'South · incl. Putrajaya / Banting', lat: 2.828, lon: 101.703,
+      aliases: ['sepang', '雪邦', 'putrajaya', '布城', 'banting', '万津'] },
   ];
-  $("replay-moments").innerHTML=definitions.map((d,i)=>{
-    const x=valid.filter(x=>!unused.has(x.i)&&d.accept(x)).reduce((best,x)=>!best||d.score(x)>d.score(best)?x:best,null);
-    if(!x)return `<article class="moment-card"><span>0${i+1}</span><h3>${L(d.zh,d.en)}</h3><p>${L("本时段暂无对应记录。","No matching record in this period.")}</p></article>`;
-    unused.add(x.i);
-    const reading = i === 2 ? `${levelName(x.r[column])} <small>· ${number(x.r.reg)} µg/m³ / M5</small>` : `${x.d>0?"+":""}${number(x.d)} <small>µg/m³ · M5</small>`;
-    return `<button class="moment-card" data-moment="${x.i}"><span>0${i+1} / ${timeLabel(x.r.timestamp)} MYT</span><h3>${L(d.zh,d.en)} ${icon("arrow-up-right")}</h3><strong>${reading}</strong><p>${d.desc}</p></button>`;
-  }).join("");
-  document.querySelectorAll("[data-moment]").forEach(b=>b.onclick=()=>{S.unsupported=null;setIndex(Number(b.dataset.moment));$("explore-page").scrollIntoView({behavior:S.motion?"smooth":"auto"});});
-}
 
-function buildCityStories() {
-  $("city-stories").innerHTML = Object.entries(cities).map(([id, c]) => `<article class="city-story">${landmarkMarkup(id)}<div><span class="eyebrow">${c.code} / GREATER KL</span><h2>${c.name}</h2><p>${esc(L(...c.story))}</p><button data-story-city="${id}">${L("探索这个区域", "Explore this region")} ${icon("arrow-up-right")}</button></div></article>`).join("");
-  $("city-stories").insertAdjacentHTML("beforeend",`<article class="city-story">${landmarkMarkup("XMUM")}<div><h2>${campusName()}</h2><p>${campusNote()}</p><button data-story-city="XMUM">${L("查看校园","Explore campus")} ↗</button></div></article>`);
-  bindLandmarks();
-  document.querySelectorAll("[data-story-city]").forEach(b => b.onclick = () => {
-    location.assign("atlas.html?place="+encodeURIComponent(b.dataset.storyCity)+"&view=replay");
-  });
-}
-function setIntroCity(id) {
-  if (traveling) return;
-  introCity = id;
-  const city = boot.cities.find(c => c.id === id), video = $("portal-video");
-  video.pause(); video.poster = `posters/${id}.jpg`;
-  if (city.video) video.src = city.video; else video.removeAttribute("src");
-  $("portal-city").textContent = `${["KL_City", "Port_Klang", "Sepang"].indexOf(id) + 1}`.padStart(2, "0") + " / " + cities[id].name.toUpperCase();
-  document.querySelectorAll("[data-intro-city]").forEach(b => b.classList.toggle("active", b.dataset.introCity === id));
-  $("travel-status").textContent = L("选择一座城市，开始探索", "Choose a city. Take a closer look.");
-  refreshText();
-}
-function showIntro() {
-  introEpoch++;
-  stopPlayback(); finished = false; traveling = false;
-  $("intro").hidden = false; $("intro").classList.remove("leaving", "traveling", "arriving"); $("app").inert = true;
-  document.body.style.overflow = "hidden"; setIntroCity(routePlace ? regionFor(routePlace) : S.city);
-}
-async function finishIntro() {
-  if (finished) return;
-  const epoch = introEpoch;
-  finished = true; traveling = false; $("portal-video").pause();
-  $("intro").classList.add("leaving"); $("app").classList.add("ready"); $("app").inert = false;
-  document.body.style.overflow = ""; sessionStorage.setItem("hg-intro-seen", "1");
-  await selectCity(routePlace === "XMUM" ? routePlace : introCity, { fly: false });
-  setTimeout(() => { if (epoch !== introEpoch) return; $("intro").hidden = true; $("intro").classList.remove("traveling"); map?.invalidateSize(); drawTrend(); }, S.motion ? 800 : 0);
-}
-async function travel() {
-  if (traveling) return;
-  const video = $("portal-video"), city = boot.cities.find(c => c.id === introCity);
-  if (!city.video) { toast(L("该城市视频缺失，直接进入地图。", "City video missing; opening the map.")); return finishIntro(); }
-  traveling = true; $("intro").classList.add("traveling"); video.currentTime = 0; video.playbackRate = Number.isFinite(video.duration) ? Math.max(.5, video.duration / 4.25) : 2;
-  video.onloadedmetadata = () => { if (traveling) video.playbackRate = Math.max(.5, video.duration / 4.25); };
-  $("travel-status").textContent = L("正在进入城市…", "Arriving in the city…");
-  video.onended = () => { $("intro").classList.add("arriving"); finishIntro(); };
-  // Ease the apparent flight speed at departure and arrival; preserve source frames.
-  const easeFlight = () => {
-    if (!traveling || finished) return;
-    if (Number.isFinite(video.duration) && video.duration > 0) {
-      const progress = Math.max(0, Math.min(1, video.currentTime / video.duration));
-      video.playbackRate = Math.max(.5, video.duration / 4.25 * (.8 + .4 * Math.sin(Math.PI * progress)));
-    }
-    requestAnimationFrame(easeFlight);
+  const LEVELS = {
+    zh: ['低风险', '中等', '高风险', '极高危'],
+    en: ['Low', 'Moderate', 'High', 'Very high'],
   };
-  requestAnimationFrame(easeFlight);
-  video.onerror = () => { toast(L("视频无法播放，已进入地图。", "Video unavailable; opening the map.")); finishIntro(); };
-  try { await video.play(); } catch {
-    traveling = false; $("intro").classList.remove("traveling");
-    $("travel-status").textContent = L("点击画面播放飞入影片", "Press the image to play the flight");
+  const LEVEL_HEX = ['#2c8a66', '#b97d19', '#c96228', '#be3b3e'];
+  const LEVEL_GLOWS = [
+    'rgba(44, 138, 102, 0.32)',
+    'rgba(185, 125, 25, 0.34)',
+    'rgba(201, 98, 40, 0.36)',
+    'rgba(190, 59, 62, 0.38)',
+  ];
+
+  const DEFAULT_ADVICE = {
+    zh: {
+      0: ['可正常户外活动。', '可正常户外活动。'],
+      1: ['可正常户外活动。', '减少长时间或高强度户外运动，多休息。'],
+      2: ['减少长时间或高强度户外运动，关闭门窗。', '避免长时间或高强度户外运动，改为室内活动。'],
+      3: ['避免户外运动；必须外出时佩戴贴合的 N95 口罩。', '留在室内并关闭门窗；出现不适及时就医。'],
+    },
+    en: {
+      0: ['Normal outdoor activity.', 'Normal outdoor activity.'],
+      1: ['Normal outdoor activity.', 'Cut down long or heavy outdoor exertion. Take more breaks.'],
+      2: ['Cut down long or heavy outdoor exertion. Keep windows closed.', 'Avoid long or heavy outdoor exertion. Move activities indoors.'],
+      3: ['Avoid outdoor exertion. Wear a well-fitted N95 if you must go out.', 'Stay indoors with windows closed. Seek medical advice if symptoms appear.'],
+    },
+  };
+
+  const PERSONAS = [
+    { id: 'general', zh: '一般成人', en: 'Adults', offset: 0, kind: 'general',
+      whyZh: '健康成人对短时波动耐受较好，重点关注峰值是否影响室外计划。',
+      whyEn: 'Healthy adults tolerate short swings; focus on whether peaks disrupt outdoor plans.' },
+    { id: 'sensitive', zh: '老幼孕', en: 'Children / 65+ / Pregnant', offset: 0, kind: 'sensitive',
+      whyZh: '儿童气道仍在发育，老人与孕妇心肺储备较低，同浓度下风险更高。',
+      whyEn: 'Developing lungs or lower cardiopulmonary reserve carry higher risk at the same concentration.' },
+    { id: 'condition', zh: '哮喘·心肺', en: 'Asthma / Heart-Lung', offset: 1, kind: 'sensitive',
+      whyZh: '敏感人群气道反应阈值更低，本视图自动按高一级风险提前提示。',
+      whyEn: 'Lower airway threshold means symptoms appear earlier; guidance shifts one band stricter.' },
+    { id: 'outdoor', zh: '户外工作', en: 'Outdoor Workers', offset: 0, kind: 'general', extra: true,
+      whyZh: '持续数小时累计吸入量远高于短时通勤，时长控制与分段休息最关键。',
+      whyEn: 'Cumulative multi-hour exposure outweighs brief commutes; pacing and indoor breaks matter.' },
+  ];
+
+  const I18N = {
+    zh: {
+      skip: '跳到主要内容',
+      navLive: '实时空气',
+      navReplay: '模型验证',
+      loadingLabel: '正在连接 CAMS 区域空气与风场…',
+      loadingRefresh: '正在刷新最新 CAMS 实况与预报…',
+      skipVeil: '立即进入',
+      openMalaysiaRef: '查看全马参考 ↗',
+      openMalaysiaTrust: '查看全马 19 站点 CAMS 参考 ↗',
+      retry: '重试',
+      officialShort: 'APIMS 官网 ↗',
+      locateLabel: '定位',
+      clearPin: '清除定位标记',
+      departureLabel: '计划出发',
+      dep0: '当前小时 (Now)',
+      dep3: '3 小时后 (+3h)',
+      dep6: '6 小时后 (+6h)',
+      dep12: '12 小时后 (+12h)',
+      dep18: '18 小时后 (+18h)',
+      boundsChip: '口径说明',
+      compareTitle: '跨区出行对比',
+      compareBtn: '对比目的地',
+      destLabel: '目的地',
+      mapNow: '出发时刻',
+      mapPlus3: '+3h 预测',
+      mapScrub: '随曲线',
+      mapFit: '总览三区',
+      curveTitle: '未来 24 小时 PM2.5 走势',
+      curveHint: '拖动下方滑块或划过曲线查看逐小时读数，绿色阴影带标出最佳 3h 窗口',
+      kpiPeak: '24h 峰值',
+      kpiMean: '24h 均值',
+      kpiOver: '≥35 高危',
+      trustGridK: '空间尺度与来源',
+      trustApiK: '与马来西亚官方 API 差异',
+      trustApiV: '实时逐小时 vs 24h 均值',
+      trustApiP: '本页按当前小时 PM2.5（15/35/55）定档；环境局 <a href="https://eqms.doe.gov.my/APIMS/main" target="_blank" rel="noopener">APIMS ↗</a> 采用 6 项污染物 24h 滑动均值最差值，两者口径不同。',
+      trustModelK: '本项目 M5 模型测试基准',
+      myTitle: '马来西亚全境 · 区域空气概览',
+      mySub: '按州及联邦直辖区着色（取该区 CAMS 19 个代表点位当前小时均值）；小组 3 小时短临模型覆盖吉隆坡、巴生港与雪邦。',
+      myWest: '马来半岛 (Peninsular Malaysia)',
+      myEast: '东马 (Sabah · Sarawak · Labuan)',
+      myListTitle: '全马 19 个代表点位实时 CAMS 读数',
+      replayTitle: '历史回放与机器学习模型验证',
+      replaySub: '回溯 2025–2026 验证与测试集上的 3 小时预测、90% 自适应校准区间、26 节点上风向传输与全模型评估。',
+      exportCsv: '导出 72h CSV ↗',
+      ctrlCity: '目标站点',
+      ctrlSplit: '数据集',
+      ctrlRule: '决策规则',
+      ctrlDate: '日期 & 时刻 (MYT)',
+      ctrlStep: '逐小时回放',
+      rpPrev: '◀ 上一小时',
+      rpPlay: '▶ 播放',
+      rpNext: '下一小时 ▶',
+      rpIntervalLbl: '90% 自适应区间',
+      rpProbTitle: 'M6 有序概率分布 (L0 / L1 / L2 / L3)',
+      rpRevealBtn: '揭示 +3h 实际 CAMS 结果',
+      rpMapTitle: '26 节点跨境传输态势图',
+      rpShowAllNodes: '显示 23 个上风向节点',
+      rpMapHint: '点击或悬停节点查看实况浓度与风速；点击 3 个 KL 受体可切换站点。',
+      benchTitle: '模型评估、泛化验证与诊断图表',
+      benchSub: '统一由 src/utils_metrics.py 评估的冻结测试集基准、26 节点 LOSO 与季风分层结果。',
+      tabBench: 'M1–M8 主表',
+      tabLoso: '26 节点 LOSO',
+      tabSeasonal: '季风分季节',
+      tabFigures: '诊断图表',
+      boundsModalTitle: '数据来源、网格尺度与边界说明',
+      boundsP1: '<strong>1. 模式网格而非楼下传感器：</strong>所有实时与历史数值均来自 Open-Meteo / Copernicus CAMS 全球大气成分模式（0.4° 约 45 km 原生网格）。它反映区域大气传输趋势，不代表街道级地面监测站读数。',
+      boundsP2: '<strong>2. 为什么和官方 APIMS 对不上：</strong>马来西亚环境局 (DOE APIMS) 对 6 种污染物计算 24 小时滑动平均并取最差项定级（0–500）；本系统针对跨境烟霾突增设计，直接对逐小时 PM2.5 按 15 / 35 / 55 µg/m³ 划分 L0–L3。',
+      boundsP3: '<strong>3. 08:00 与 20:00 接缝效应：</strong>CAMS 每日 00Z/12Z 起报一次，本地时间 08:00 与 20:00 存在模式起报切换跳变（KL 实测约 3.22 倍于其他时段），已纳入系统局限说明。',
+      boundsP4: '<strong>4. 实时预报与 M5 模型边界：</strong>「实时空气」展示外部 CAMS 最新预报与风场；「模型验证」展示团队训练冻结的 M5/M6/M7 随机森林与有序模型历史测试表现（90% 校准区间在测试集上实际覆盖 88.1%）。',
+    },
+    en: {
+      skip: 'Skip to main content',
+      navLive: 'Live Air',
+      navReplay: 'Model Replay',
+      loadingLabel: 'Connecting to CAMS regional air & wind field…',
+      loadingRefresh: 'Refreshing latest CAMS forecast…',
+      skipVeil: 'Enter now',
+      openMalaysiaRef: 'Malaysia overview ↗',
+      openMalaysiaTrust: 'View 19-site Malaysia CAMS reference ↗',
+      retry: 'Retry',
+      officialShort: 'Official APIMS ↗',
+      locateLabel: 'Locate',
+      clearPin: 'Clear pin',
+      departureLabel: 'Departure',
+      dep0: 'Current hour (Now)',
+      dep3: 'In 3 hours (+3h)',
+      dep6: 'In 6 hours (+6h)',
+      dep12: 'In 12 hours (+12h)',
+      dep18: 'In 18 hours (+18h)',
+      boundsChip: 'Grid & limits',
+      compareTitle: 'Destination comparison',
+      compareBtn: 'Compare destination',
+      destLabel: 'Destination',
+      mapNow: 'Departure',
+      mapPlus3: '+3h Forecast',
+      mapScrub: 'Sync Curve',
+      mapFit: 'Fit 3 Areas',
+      curveTitle: 'Next 24-Hour PM2.5 Trajectory',
+      curveHint: 'Drag the slider or hover the curve to inspect each hour; shaded band marks the cleanest 3 h window',
+      kpiPeak: '24h Peak',
+      kpiMean: '24h Mean',
+      kpiOver: '≥35 High-Risk',
+      trustGridK: 'Grid Scale & Source',
+      trustApiK: 'Why it differs from DOE APIMS',
+      trustApiV: 'Hourly PM2.5 vs 24h Rolling API',
+      trustApiP: 'This app scores hourly PM2.5 (15/35/55 µg/m³); Malaysia <a href="https://eqms.doe.gov.my/APIMS/main" target="_blank" rel="noopener">APIMS ↗</a> uses the worst 24-hour rolling average across 6 pollutants.',
+      trustModelK: 'Project M5 Test Benchmark',
+      myTitle: 'Malaysia · Regional Air Overview',
+      mySub: 'Shaded by mean hourly CAMS PM2.5 across 19 state locations; the team 3h ML model covers KL City, Port Klang, and Sepang.',
+      myWest: 'Peninsular Malaysia',
+      myEast: 'East Malaysia (Sabah · Sarawak · Labuan)',
+      myListTitle: '19 Representative Locations (External CAMS)',
+      replayTitle: 'Historical Replay & Model Verification',
+      replaySub: 'Inspect saved 2025–2026 validation/test 3-hour forecasts, 90% adaptive intervals, 26-node transport, and full model evaluation.',
+      exportCsv: 'Export 72h CSV ↗',
+      ctrlCity: 'Receptor',
+      ctrlSplit: 'Split',
+      ctrlRule: 'Rule',
+      ctrlDate: 'Date & Hour (MYT)',
+      ctrlStep: 'Step Replay',
+      rpPrev: '◀ Prev 1h',
+      rpPlay: '▶ Play',
+      rpNext: 'Next 1h ▶',
+      rpIntervalLbl: '90% Adaptive Interval',
+      rpProbTitle: 'M6 Ordinal Probabilities (L0 / L1 / L2 / L3)',
+      rpRevealBtn: 'Reveal +3h CAMS Outcome',
+      rpMapTitle: '26-Node Transboundary Transport Map',
+      rpShowAllNodes: 'Show 23 upwind context nodes',
+      rpMapHint: 'Hover or tap any node for concentration and wind; tap a KL receptor to switch.',
+      benchTitle: 'Evaluation Benchmarks & Diagnostic Figures',
+      benchSub: 'Frozen test benchmark, 26-node LOSO spatial generalisation, and seasonal breakdown via src/utils_metrics.py.',
+      tabBench: 'M1–M8 Main',
+      tabLoso: '26-Node LOSO',
+      tabSeasonal: 'Monsoon Split',
+      tabFigures: 'Figures',
+      boundsModalTitle: 'Data Sources, Grid Scale & Methodological Limits',
+      boundsP1: '<strong>1. Gridded Model vs Street Sensor:</strong> Values come from Open-Meteo / Copernicus CAMS (~0.4° / 45 km native cell), capturing regional transport rather than roadside monitors.',
+      boundsP2: '<strong>2. Difference from Official APIMS:</strong> Malaysia DOE APIMS uses a 0–500 scale from 24h rolling averages across 6 pollutants. HazeGuard-KL evaluates hourly PM2.5 at 15 / 35 / 55 µg/m³ for rapid haze surge detection.',
+      boundsP3: '<strong>3. 08:00 & 20:00 Seam Effect:</strong> CAMS updates twice daily (00Z/12Z), creating ~3.22× larger step jumps at 08:00 and 20:00 MYT in KL.',
+      boundsP4: '<strong>4. Live CAMS vs Team M5 Model:</strong> Live Air displays external CAMS forecasts and wind; Model Replay evaluates the team’s frozen M5/M6/M7 models (adaptive 90% interval covers 88.1% on test).',
+    },
+  };
+
+  const state = {
+    lang: 'zh',
+    theme: 'light',
+    motion: true,
+    view: 'live',
+    area: 'KL_City',
+    placeFocus: 'KL_City',
+    displayName: null,
+    departureOffset: 0,
+    compareOpen: false,
+    compareDest: 'Port_Klang',
+    persona: 'general',
+    live: null,
+    liveSource: 'api',
+    malaysia: null,
+    windVectors: [],
+    mapTimeMode: 'now',
+    userLoc: null,
+    boot: FB.boot || null,
+    details: FB.details || null,
+    pts: [],
+    geom: null,
+    cursor: 0,
+    pinned: false,
+    pinnedIdx: 0,
+    leafletMap: null,
+    leafletMarkers: null,
+    userMarker: null,
+    destMarker: null,
+    geoLayer: null,
+    orbRisk: 0,
+    veilToken: 0,
+    veilRaf: 0,
+    // Replay
+    rpCity: 'KL_City',
+    rpSplit: 'test',
+    rpRule: 'M5_val_tuned',
+    rpRows: [],
+    rpIdx: 0,
+    rpSnapshot: null,
+    rpShowAll: true,
+    rpReveal: false,
+    rpPlaying: false,
+    rpTimer: 0,
+    benchTab: 'main',
+    rpCache: new Map(),
+    rpSnapCache: new Map(),
+  };
+
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => document.querySelectorAll(sel);
+  const isZh = () => state.lang === 'zh';
+  const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const thresholds = () => (state.boot && state.boot.thresholds) || [15, 35, 55];
+
+  function levelOf(pm) {
+    if (pm == null || !Number.isFinite(pm)) return null;
+    let lv = 0;
+    for (const c of thresholds()) if (pm >= c) lv += 1;
+    return lv;
   }
-}
-// Decorative air sculpture. This is not a wind or pollutant-dispersion simulation.
-function startAir() {
-  const canvas = $("intro-air"), ctx = canvas.getContext("2d"), ambient = $("ambient-air"), ac = ambient.getContext("2d");
-  let width, height, last = 0, points = [], pointer = {x:-999,y:-999,dx:0,dy:0}, energy = 0;
-  function resize() {
-    width = innerWidth; height = innerHeight;
-    const d = Math.min(devicePixelRatio, 1.5);
-    for (const [c,context] of [[canvas,ctx],[ambient,ac]]) { c.width=width*d;c.height=height*d;context.setTransform(d,0,0,d,0,0); }
-    points = createAirPoints(width);
-    drawTrend();
+
+  function levelText(lv) {
+    if (lv == null) return '—';
+    return `L${lv} · ${LEVELS[state.lang][lv]}`;
   }
-  resize(); addEventListener("resize",resize);
-  addEventListener("pointermove",e=>{
-    pointer.dx = pointer.x < 0 ? 0 : Math.max(-30,Math.min(30,e.clientX-pointer.x));
-    pointer.dy = pointer.y < 0 ? 0 : Math.max(-30,Math.min(30,e.clientY-pointer.y));
-    pointer.x=e.clientX;pointer.y=e.clientY;energy=Math.min(1,energy+.2);
-    if (S.motion && !traveling && !$("intro").hidden && matchMedia("(pointer:fine)").matches)
-      $("portal").style.transform=`perspective(1400px) rotateY(${(e.clientX/width-.5)*3}deg) rotateX(${(.5-e.clientY/height)*2}deg)`;
-  },{passive:true});
-  document.addEventListener("pointerleave",()=>{pointer.x=-999;pointer.y=-999;});
-  function ribbons(context,w,h,t,mapLayer=false) {
-    const risk=Number(document.body.dataset.risk||0),rgb=risk>=2 ? (risk===3?"142,116,144":"184,143,96") : "77,160,168";
-    for(let j=0;j<5;j++) {
-      context.beginPath();
-      const center=h*(.22+j*.155);
-      for(let i=0;i<=55;i++) {
-        const x=w*i/55, y=center+Math.sin(i*.075+t*.00017+j*.9)*h*.10+Math.cos(i*.13-t*.00012+j)*h*.035;
-        i?context.lineTo(x,y):context.moveTo(x,y);
+
+  function fmtNum(v, d = 1) {
+    return v == null || !Number.isFinite(v) ? '—' : Number(v).toFixed(d);
+  }
+
+  function mytParts(isoOrDate) {
+    const d = isoOrDate instanceof Date ? isoOrDate : new Date(isoOrDate);
+    if (Number.isNaN(d.getTime())) return null;
+    const m = new Date(d.getTime() + 8 * 3600000);
+    return {
+      year: m.getUTCFullYear(), month: m.getUTCMonth(), day: m.getUTCDate(),
+      hour: m.getUTCHours(), minute: m.getUTCMinutes(),
+    };
+  }
+
+  function fmtClock(iso) {
+    if (!iso) return '—';
+    const p = mytParts(iso);
+    if (!p) return String(iso).slice(11, 16) || '—';
+    return `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
+  }
+
+  function fmtDateShort(iso) {
+    if (!iso) return '—';
+    const p = mytParts(iso);
+    if (!p) return String(iso).slice(5, 16).replace('T', ' ');
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return isZh()
+      ? `${p.month + 1}月${p.day}日 ${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`
+      : `${p.day} ${months[p.month]} ${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
+  }
+
+  function dayTick(d) {
+    const p = mytParts(d);
+    if (!p) return '—';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return isZh() ? `${p.month + 1}/${p.day}` : `${p.day} ${months[p.month]}`;
+  }
+
+  function haversineKm(aLat, aLon, bLat, bLon) {
+    const R = 6371, rad = (x) => (x * Math.PI) / 180;
+    const dLat = rad(bLat - aLat), dLon = rad(bLon - aLon);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  function adviceFor(lv) {
+    const bootAdvice = (state.boot && state.boot.advice) || DEFAULT_ADVICE;
+    const bag = bootAdvice[isZh() ? 'zh' : 'en'] || DEFAULT_ADVICE[isZh() ? 'zh' : 'en'];
+    const row = lv == null ? null : (bag[String(lv)] || bag[lv]);
+    return { general: row ? row[0] : '—', sensitive: row ? row[1] : '—' };
+  }
+
+  function regionById(id) {
+    return (state.live && state.live.regions || []).find((r) => r.id === id) || null;
+  }
+
+  function areaMeta(id) {
+    return AREAS.find((a) => a.id === id) || AREAS[0];
+  }
+
+  function windowsOf(pts, size = 3) {
+    const out = [];
+    for (let i = 0; i + size <= pts.length; i += 1) {
+      let sum = 0;
+      for (let k = 0; k < size; k += 1) sum += pts[i + k].v;
+      out.push({ i, j: i + size - 1, mean: sum / size });
+    }
+    return out;
+  }
+
+  function catmullRomPath(points) {
+    if (points.length < 2) return '';
+    if (points.length === 2) {
+      return `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)} L${points[1].x.toFixed(1)},${points[1].y.toFixed(1)}`;
+    }
+    let d = `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+    const t = 0.22;
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const p0 = points[Math.max(0, i - 1)], p1 = points[i];
+      const p2 = points[i + 1], p3 = points[Math.min(points.length - 1, i + 2)];
+      d += ` C${(p1.x + (p2.x - p0.x) * t).toFixed(1)},${(p1.y + (p2.y - p0.y) * t).toFixed(1)} ${(p2.x - (p3.x - p1.x) * t).toFixed(1)},${(p2.y - (p3.y - p1.y) * t).toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+    }
+    return d;
+  }
+
+  // ------------------------------------------------------------------ 1. ORIGINAL COVER AIR-FIELD MOTION (VEIL + AMBIENT RIBBON)
+  const RIBBON_PALETTES = {
+    light: {
+      0: ['rgba(20,94,110,.56)', 'rgba(29,127,136,.64)', 'rgba(54,162,172,.70)', 'rgba(24,78,104,.46)'],
+      1: ['rgba(162,102,16,.54)', 'rgba(29,127,136,.46)', 'rgba(185,125,25,.62)', 'rgba(34,92,108,.40)'],
+      2: ['rgba(186,78,28,.56)', 'rgba(155,96,42,.52)', 'rgba(201,98,40,.64)', 'rgba(42,96,112,.40)'],
+      3: ['rgba(178,44,48,.58)', 'rgba(138,54,72,.54)', 'rgba(190,59,62,.66)', 'rgba(52,82,108,.40)'],
+    },
+    dark: {
+      0: ['rgba(68,204,214,.62)', 'rgba(104,228,232,.70)', 'rgba(172,242,246,.78)', 'rgba(62,164,202,.52)'],
+      1: ['rgba(242,180,62,.58)', 'rgba(84,204,210,.50)', 'rgba(251,191,36,.68)', 'rgba(66,156,184,.46)'],
+      2: ['rgba(248,136,72,.60)', 'rgba(218,152,92,.54)', 'rgba(251,146,60,.70)', 'rgba(78,150,174,.44)'],
+      3: ['rgba(248,96,102,.62)', 'rgba(208,108,128,.56)', 'rgba(252,126,132,.72)', 'rgba(94,134,170,.44)'],
+    },
+  };
+
+  function createRibbonPoints(count) {
+    return Array.from({ length: count }, () => ({
+      u: Math.random() * Math.PI * 2,
+      v: Math.random() - 0.5,
+      z: Math.random(),
+      x: 0,
+      y: 0,
+      initialized: false,
+    }));
+  }
+
+  function drawRibbonField(ctx, width, height, points, pointer, t, dt, styles, { centered = false } = {}) {
+    const mobile = width < 760;
+    const cx = width * (centered ? 0.5 : (mobile ? 0.54 : 0.56));
+    const cy = height * (centered ? 0.5 : (mobile ? 0.50 : 0.48));
+    const rx = width * (centered ? (mobile ? 0.46 : 0.34) : (mobile ? 0.54 : 0.44));
+    const ry = height * (centered ? (mobile ? 0.22 : 0.30) : (mobile ? 0.22 : 0.36));
+    const tU = t * 0.00009, tF = t * 0.00024, t3 = t * 0.00014, t2 = t * 0.0002;
+    const waveX = width * 0.04, waveV = height * 0.14, waveY = height * 0.05;
+    const px = pointer.x, py = pointer.y, pdx = pointer.dx * 0.42, pdy = pointer.dy * 0.42;
+    const ptrActive = px > -500 && py > -500;
+    const ease = 0.058 * dt;
+
+    for (let layer = 0; layer < 4; layer += 1) {
+      ctx.fillStyle = styles[layer];
+      for (let k = layer; k < points.length; k += 4) {
+        const p = points[k];
+        const u = p.u + tU;
+        const fold = Math.sin(u * 2 + tF);
+        const radius = 1 + p.v * 0.32;
+        const tx = cx + Math.cos(u) * rx * radius + Math.sin(u * 3 + t3) * waveX;
+        const ty = cy + Math.sin(u) * ry * radius + p.v * waveV * fold + Math.cos(u * 2 + t2) * waveY;
+        if (!p.initialized) { p.x = tx; p.y = ty; p.initialized = true; }
+        let fx = 0, fy = 0;
+        if (ptrActive) {
+          const dx = p.x - px, dy = p.y - py;
+          if (dx > -180 && dx < 180 && dy > -180 && dy < 180) {
+            const dist = Math.hypot(dx, dy);
+            if (dist < 180) {
+              const force = (1 - dist / 180) * dt;
+              const inv = 5.2 / Math.max(1, dist);
+              fx = (-dy * inv + pdx) * force;
+              fy = (dx * inv + pdy) * force;
+            }
+          }
+        }
+        p.x += (tx - p.x) * ease + fx;
+        p.y += (ty - p.y) * ease + fy;
+        const size = centered ? (1.55 + p.z * 2.2) : (1.35 + p.z * 1.9);
+        ctx.fillRect(p.x, p.y, size, size);
       }
-      for(let i=55;i>=0;i--) {const x=w*i/55;context.lineTo(x,center+Math.sin(i*.075+t*.00017+j*.9)*h*.10+Math.cos(i*.13-t*.00012+j)*h*.035+35+Math.sin(i*.09+t*.00022)*22);}
-      context.closePath();const g=context.createLinearGradient(0,center-60,w,center+60);g.addColorStop(0,`rgba(${rgb},0)`);g.addColorStop(.45,`rgba(${rgb},${mapLayer?.055:.10})`);g.addColorStop(.7,`rgba(${rgb},${mapLayer?.09:.15})`);g.addColorStop(1,`rgba(${rgb},0)`);context.fillStyle=g;context.fill();
-      context.strokeStyle=`rgba(${rgb},${mapLayer?.08:.11})`;context.lineWidth=.65;context.stroke();
     }
   }
-  function frame(t) {
-    requestAnimationFrame(frame);
-    if(!S.motion||document.hidden||t-last<32)return;
-    const dt=Math.min(2,(t-last)/33||1);last=t;
-    if(!$("intro").hidden) {
-      ctx.clearRect(0,0,width,height);
-      drawAirField(ctx,width,height,points,pointer,t,dt);
-      energy*=.94;pointer.dx*=.8;pointer.dy*=.8;
+
+  let backdropRunning = false;
+  const sharedPointer = { x: -999, y: -999, dx: 0, dy: 0 };
+  function initFluidBackdrop() {
+    const canvas = $('#fluid-bg');
+    if (!canvas || !window.requestAnimationFrame || reducedMotion() || backdropRunning) return;
+    const ctx = canvas.getContext?.('2d');
+    if (!ctx) return;
+
+    backdropRunning = true;
+    let w = 0, h = 0, points = [];
+
+    function resize() {
+      const nw = Math.max(320, window.innerWidth || canvas.clientWidth || 1280);
+      const nh = Math.max(320, window.innerHeight || canvas.clientHeight || 720);
+      w = nw; h = nh;
+      // DPR=1 on diffuse particle backdrop saves 75% GPU pixel fill on Retina displays
+      canvas.width = w;
+      canvas.height = h;
+      const targetLen = w < 760 ? 2400 : 5200;
+      if (!points.length || Math.abs(points.length - targetLen) > 900) {
+        points = createRibbonPoints(targetLen);
+      }
     }
-    ac.clearRect(0,0,width,height);
-    if($("intro").hidden)ribbons(ac,width,height,t);
+
+    resize();
+    window.addEventListener('resize', resize, { passive: true });
+    window.addEventListener('pointermove', (ev) => {
+      sharedPointer.dx = Math.max(-28, Math.min(28, ev.clientX - sharedPointer.x));
+      sharedPointer.dy = Math.max(-28, Math.min(28, ev.clientY - sharedPointer.y));
+      sharedPointer.x = ev.clientX; sharedPointer.y = ev.clientY;
+    }, { passive: true });
+
+    let prev = 0, lastDraw = 0, intervalMs = 32, slowStreak = 0;
+    function frame(t) {
+      window.requestAnimationFrame(frame);
+      const veilActive = !$('#loading-veil')?.hidden;
+      if (document.hidden || !state.motion || reducedMotion() || veilActive || t - lastDraw < intervalMs) return;
+      const t0 = performance.now();
+      const dt = prev ? Math.max(0.4, Math.min(2.6, (t - prev) / 16.67)) : 1.5;
+      prev = t; lastDraw = t;
+      sharedPointer.dx *= 0.85; sharedPointer.dy *= 0.85;
+      ctx.clearRect(0, 0, w, h);
+      const bank = state.theme === 'dark' ? RIBBON_PALETTES.dark : RIBBON_PALETTES.light;
+      drawRibbonField(ctx, w, h, points, sharedPointer, t, dt, bank[state.orbRisk] || bank[0]);
+      const spent = performance.now() - t0;
+      if (spent > 24) {
+        slowStreak += 1;
+        if (slowStreak >= 4) intervalMs = 56;
+      } else {
+        slowStreak = 0;
+      }
+    }
+    window.requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
-}
 
-function bind() {
-  $("return-campus").onclick=()=>selectCity("XMUM");
-  document.querySelectorAll("[data-page]").forEach(b => b.onclick = () => showPage(b.dataset.page));
-  document.querySelectorAll("[data-city]").forEach(b => b.onclick = () => selectCity(b.dataset.city));
-  document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { S.mode = b.dataset.mode; document.querySelectorAll("[data-mode]").forEach(el => el.classList.toggle("active", el === b)); render(); });
-  document.querySelectorAll("[data-audience]").forEach(b => b.onclick = () => { S.audience = b.dataset.audience; document.querySelectorAll("[data-audience]").forEach(el => el.classList.toggle("active", el === b)); renderCard(); });
-  document.querySelectorAll("[data-intro-city]").forEach(b => b.onclick = () => setIntroCity(b.dataset.introCity));
-  document.querySelectorAll("[data-flight]").forEach(b => b.onclick = () => { showIntro(); setIntroCity(b.dataset.flight); travel(); });
+  function showLoadingVeil(kind = 'boot') {
+    const veil = $('#loading-veil');
+    if (!veil || !state.motion || reducedMotion()) return 0;
+    state.veilToken += 1;
+    const token = state.veilToken;
+    if (state.veilRaf && window.cancelAnimationFrame) window.cancelAnimationFrame(state.veilRaf);
 
-  $("enter-city").onclick = travel; $("portal").onclick = travel; $("skip-intro").onclick = () => { showPage("explore"); finishIntro(); };
-  $("intro-again").onclick = showIntro; $("home-brand").onclick = e => { e.preventDefault(); showPage("explore"); };
-  document.addEventListener("hg-language-change", () => {
-    S.lang = document.documentElement.lang === "en" ? "en" : "zh";
-    if (routePlace === "XMUM") document.title = campusName() + " · HazeGuard KL";
-    refreshText(); buildCityStories(); render(); window.renderLiveAir?.();
-  });
-  $("motion").onclick = () => { S.motion = !S.motion; document.body.classList.toggle("motion-off", !S.motion); refreshText(); };
-  $("place-search").addEventListener("input", performSearch);
-  $("place-search").addEventListener("keydown", e => { if (e.key === "Escape") $("search-results").hidden = true; if (e.key === "Enter") $("search-results").querySelector("button")?.click(); });
-  document.addEventListener("click", e => { if (!e.target.closest(".search-area")) $("search-results").hidden = true; });
-  $("locate").onclick = locate;
-  $("compare-toggle").onclick = () => { S.comparison = !S.comparison; $("comparison").hidden = !S.comparison; $("compare-toggle").setAttribute("aria-pressed", String(S.comparison)); if (S.comparison) renderComparison(); else paintMarkers(); };
-  $("destination").onchange = () => { S.destination = $("destination").value; renderComparison(); };
-  $("dismiss-notice").onclick = () => { S.dismissed.add(`${S.city}/${S.rule}/${S.mode}/${row().timestamp}`); $("risk-notice").hidden = true; };
-  let scrubFrame=0;
-  const slider=$("time-slider");
-  slider.oninput=()=>{
-    if(S.playing)stopPlayback();
-    if(scrubFrame)return;
-    scrubFrame=requestAnimationFrame(()=>{
-      scrubFrame=0;
-      const index=Number(slider.value),sample=S.rows[index];
-      if(!sample)return;
-      showReplayTime(sample);
-      drawTrend(index);
+    $('#loading-label').textContent = kind === 'refresh'
+      ? (I18N[state.lang].loadingRefresh)
+      : (I18N[state.lang].loadingLabel);
+    veil.classList.remove('leaving');
+    veil.hidden = false;
+
+    const canvas = $('#loading-air');
+    const ctx = canvas?.getContext?.('2d');
+    if (!ctx || !window.requestAnimationFrame) return token;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const w = Math.max(320, window.innerWidth || 1280);
+    const h = Math.max(320, window.innerHeight || 720);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const points = createRibbonPoints(w < 760 ? 3200 : 7600);
+    let prev = 0;
+
+    function frame(t) {
+      if (state.veilToken !== token) return;
+      const dt = prev ? Math.max(0.3, Math.min(2.2, (t - prev) / 16.67)) : 1;
+      prev = t;
+      ctx.clearRect(0, 0, w, h);
+      const bank = state.theme === 'dark' ? RIBBON_PALETTES.dark : RIBBON_PALETTES.light;
+      drawRibbonField(ctx, w, h, points, sharedPointer, t + 900, dt, bank[state.orbRisk] || bank[0], { centered: true });
+      state.veilRaf = window.requestAnimationFrame(frame);
+    }
+    state.veilRaf = window.requestAnimationFrame(frame);
+    return token;
+  }
+
+  function hideLoadingVeil(token, { immediate = false } = {}) {
+    if (token && token !== state.veilToken) return;
+    const veil = $('#loading-veil');
+    if (!veil || veil.hidden) return;
+    const finish = () => {
+      if (token && token !== state.veilToken) return;
+      veil.hidden = true;
+      veil.classList.remove('leaving');
+      if (state.veilRaf && window.cancelAnimationFrame) window.cancelAnimationFrame(state.veilRaf);
+      state.veilRaf = 0;
+    };
+    if (immediate || reducedMotion()) { finish(); return; }
+    veil.classList.add('leaving');
+    setTimeout(finish, 460);
+  }
+
+  // ------------------------------------------------------------------ 2. INTERACTIVE GREATER KL MAP
+  function getMapHourOffset() {
+    if (state.mapTimeMode === 'plus3') return state.departureOffset + 3;
+    if (state.mapTimeMode === 'scrub') return state.cursor || 0;
+    return state.departureOffset;
+  }
+
+  function regionValueAtOffset(region, offset) {
+    if (!region) return { pm: null, lv: null, time: null };
+    const hrs = region.hours || [];
+    const slot = hrs[Math.min(hrs.length - 1, Math.max(0, offset))];
+    if (slot && Number.isFinite(slot.pm)) {
+      return { pm: slot.pm, lv: levelOf(slot.pm), time: slot.time };
+    }
+    const pm = offset === 3 ? region.forecast : region.current;
+    return { pm, lv: levelOf(pm), time: offset === 3 ? state.live?.validTime : state.live?.referenceTime };
+  }
+
+  function initLiveMap() {
+    const container = $('#live-leaflet-map');
+    const fallbackEl = $('#live-svg-fallback');
+    if (!window.L || !container) {
+      renderMapFallback();
+      return;
+    }
+
+    try {
+      const map = window.L.map(container, {
+        zoomControl: false, attributionControl: true, minZoom: 8, maxZoom: 13, preferCanvas: true,
+      }).setView([2.97, 101.60], 10);
+
+      const tiles = window.L.tileLayer('/tiles/{z}/{x}/{y}.png', {
+        minNativeZoom: 9, maxNativeZoom: 11, minZoom: 8, maxZoom: 13,
+        attribution: 'Tiles © Esri, OSM · CAMS 45 km',
+      }).addTo(map);
+
+      window.L.tileLayer('/labels/{z}/{x}/{y}.png', {
+        minNativeZoom: 9, maxNativeZoom: 11, minZoom: 8, maxZoom: 13, opacity: 0.72,
+      }).addTo(map);
+
+      let tileErrors = 0;
+      tiles.on('tileerror', () => {
+        tileErrors += 1;
+        if (tileErrors >= 4) {
+          container.hidden = true;
+          fallbackEl.hidden = false;
+          renderMapFallback();
+        }
+      });
+
+      state.leafletMap = map;
+      state.leafletMarkers = window.L.layerGroup().addTo(map);
+      fitLeafletBounds(false);
+
+      fetch('/states.geojson')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((geo) => {
+          if (!geo || !state.leafletMap) return;
+          state.geoLayer = window.L.geoJSON(geo, {
+            filter: (f) => ['Selangor', 'Kuala Lumpur', 'W.P. Kuala Lumpur', 'Putrajaya', 'W.P. Putrajaya'].includes(f.properties?.state),
+            interactive: false,
+            style: () => ({ color: '#1d7f88', weight: 1.2, opacity: 0.45, fillOpacity: 0.08, fillColor: '#1d7f88' }),
+          }).addTo(map);
+          state.geoLayer.bringToBack();
+          paintLiveMap();
+        }).catch(() => {});
+
+      initWindStreamlines(map);
+      paintLiveMap();
+    } catch (_) {
+      container.hidden = true;
+      fallbackEl.hidden = false;
+      renderMapFallback();
+    }
+  }
+
+  function fitLeafletBounds(animate = true) {
+    if (!state.leafletMap) return;
+    state.leafletMap.fitBounds(AREAS.map((a) => [a.lat, a.lon]), {
+      paddingTopLeft: [45, 45], paddingBottomRight: [45, 45], maxZoom: 10.6,
+      animate: animate && !reducedMotion(), duration: 0.8,
     });
-  };
-  slider.onchange=()=>{
-    cancelAnimationFrame(scrubFrame);scrubFrame=0;
-    setIndex(slider.value);
-  };
-  $("step-back").onclick = () => setIndex(S.index - 1); $("step-forward").onclick = () => setIndex(S.index + 1);
-  $("play").onclick = () => { if (S.playing) return stopPlayback(); if(S.index===Number(slider.max))setIndex(Number(slider.min)); S.playing = true; $("play").innerHTML = icon("pause"); $("play").setAttribute("aria-label", L("暂停回放", "Pause replay")); timer = setTimeout(playTick, 1100); };
-  $("replay-date").onchange = jumpToDate; $("replay-hour").onchange = jumpToDate;
-  $("settings-toggle").onclick = () => { $("advanced-settings").hidden = !$("advanced-settings").hidden; };
-  $("split").onchange = () => { S.split = $("split").value; selectCity(S.place || S.city); };
-  $("rule").onchange = () => { S.rule = $("rule").value; render(); };
-  $("network-context").onchange = () => { paintMarkers(); if ($("network-context").checked) toast(L("另外 23 个节点用于背景展示，三小时预测仅覆盖三个受体。", "The other 23 nodes provide context; +3h forecasts cover only three receptors.")); };
-  $("export-csv").onclick = exportCSV;
-  $("zoom-in").onclick = () => map?.zoomIn(); $("zoom-out").onclick = () => map?.zoomOut();
-  $("recenter").onclick = () => { $("map-notice").hidden = true; fitRegions(); };
-  $("version-button").onclick = () => showPage("about");
-  document.addEventListener("visibilitychange", () => { if (document.hidden) stopPlayback(); });
-}
-async function main() {
-  if (!routePlace && !["about","replay"].includes(params.get("view"))) { location.replace("places.html"); return; }
-  if (routePlace) {
-    const name = routePlace === "XMUM" ? campusName() : cities[routePlace].name;
-    document.title = name + " · HazeGuard KL";
-    document.querySelector(".intro-cities").hidden = true;
-    const title = document.querySelector(".intro-copy h1");
-    title.dataset.zh = name;
-    title.dataset.en = routePlace === "XMUM" ? "Xiamen University Malaysia" : name;
-    if (routePlace === "XMUM") title.dataset.zh = "厦门大学马来西亚分校";
   }
-  icons();
-  try {
-    boot = await api("/api/bootstrap");
-    document.body.classList.toggle("motion-off", !S.motion);
-    S.lang = document.documentElement.lang === "en" ? "en" : "zh";
-    bind(); initMap(); refreshText(); buildCityStories();
-    await selectCity(routePlace || S.city, { keepTime: false, fly: false });
-    $("loading-screen").hidden = true;
-    startAir();
-    if (params.get("view")==="about"){
-      $("intro").hidden=true; $("app").inert=false; $("app").classList.add("ready");
-      finished=true; showPage("about"); return;
+
+  function paintLiveMap() {
+    const offset = getMapHourOffset();
+    const activeRegion = regionById(state.area);
+    const activeSample = regionValueAtOffset(activeRegion, offset);
+    const readout = $('#map-time-readout');
+    if (readout) {
+      readout.textContent = offset === 0
+        ? (isZh() ? `此刻 ${fmtClock(activeSample.time)}` : `Now ${fmtClock(activeSample.time)}`)
+        : `+${offset}h · ${fmtClock(activeSample.time)}`;
     }
-    if (new URLSearchParams(location.search).get("view") !== "replay") showPage("latest");
-    if (routePlace === "XMUM") { introCity = "Sepang"; await finishIntro(); }
-    else if (routePlace) {
-      showIntro();
-      if (S.motion) travel();
+
+    $$('[data-map-time]').forEach((b) => b.classList.toggle('active', b.dataset.mapTime === state.mapTimeMode));
+    $$('[data-map-jump]').forEach((b) => b.classList.toggle('active', b.dataset.mapJump === state.placeFocus));
+
+    if (!$('#live-svg-fallback').hidden) renderMapFallback();
+
+    const map = state.leafletMap;
+    if (!map || !state.leafletMarkers) return;
+    state.leafletMarkers.clearLayers();
+
+    if (state.geoLayer) {
+      state.geoLayer.setStyle((f) => {
+        const st = f.properties?.state || '';
+        const targetArea = st.includes('Kuala Lumpur') ? 'KL_City' : st.includes('Putrajaya') ? 'Sepang' : 'Port_Klang';
+        const s = regionValueAtOffset(regionById(targetArea), offset);
+        const col = s.lv != null ? LEVEL_HEX[s.lv] : '#64748b';
+        return { color: col, weight: 1.2, opacity: 0.45, fillColor: col, fillOpacity: 0.14 };
+      });
     }
-    else if ((!new URLSearchParams(location.search).has("intro") && sessionStorage.getItem("hg-intro-seen") === "1") || !S.motion) { finished = false; finishIntro(); }
-    else showIntro();
-  } catch (err) {
-    $("loading-screen").hidden = true; $("intro").hidden = true;
-    $("fatal").hidden = false; $("fatal").innerHTML = `<h1>暂时无法读取配套数据</h1><p>${esc(err.message)}</p><p>请恢复同一历史实验的预测、指标与数据文件。网页不会自动重新训练模型。</p><button onclick="location.reload()">重新检查 / Retry</button>`;
+
+    AREAS.forEach((area) => {
+      const r = regionById(area.id);
+      const val = regionValueAtOffset(r, offset);
+      const lv = val.lv ?? 0;
+      const color = val.lv != null ? LEVEL_HEX[lv] : '#64748b';
+      const glow = val.lv != null ? LEVEL_GLOWS[lv] : 'transparent';
+      const isSel = state.area === area.id;
+
+      window.L.circle([area.lat, area.lon], {
+        radius: isSel ? 12500 : 9000, color, weight: isSel ? 1.5 : 0.8,
+        opacity: isSel ? 0.55 : 0.25, fillColor: color, fillOpacity: isSel ? 0.18 : 0.08, interactive: false,
+      }).addTo(state.leafletMarkers);
+
+      const labelName = isZh() ? area.zh.split(' · ')[0] : area.en.split(' · ')[0];
+      const html = `<div class="hg-map-node ${isSel ? 'selected' : ''}" style="--node-color:${color};--node-glow:${glow}">
+        <span class="hg-map-dot"></span><span>${labelName}</span><span class="hg-map-val">${fmtNum(val.pm)}</span></div>`;
+      window.L.marker([area.lat, area.lon], {
+        zIndexOffset: isSel ? 900 : 400,
+        icon: window.L.divIcon({ html, className: 'hg-node-wrap', iconSize: [148, 34], iconAnchor: [74, 17] }),
+      }).addTo(state.leafletMarkers).on('click', () => selectPlace(area.id));
+    });
+
+    if (state.userMarker) { map.removeLayer(state.userMarker); state.userMarker = null; }
+    if (state.userLoc) {
+      state.userMarker = window.L.circleMarker([state.userLoc.lat, state.userLoc.lon], {
+        radius: 8, color: '#1d7f88', weight: 2.5, fillColor: '#1d7f88', fillOpacity: 0.35,
+      }).addTo(map).bindTooltip(isZh() ? '你的位置' : 'Your location');
+    }
+
+    if (state.destMarker) { map.removeLayer(state.destMarker); state.destMarker = null; }
+    if (state.compareOpen && state.compareDest !== state.area) {
+      const d = areaMeta(state.compareDest);
+      state.destMarker = window.L.circleMarker([d.lat, d.lon], {
+        radius: 22, weight: 2, color: '#1d7f88', fillOpacity: 0.06, dashArray: '4 4', interactive: false,
+      }).addTo(map);
+    }
   }
-}
-main();
+
+  // Gentle coastal mist streamlines over map
+  function initWindStreamlines(map) {
+    const canvas = $('#live-wind-canvas');
+    if (!canvas || reducedMotion()) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const particles = Array.from({ length: 55 }, () => ({
+      lat: 2.60 + Math.random() * 0.80, lon: 101.15 + Math.random() * 0.85,
+      age: Math.random() * 75, maxAge: 65 + Math.random() * 45, hist: [],
+    }));
+
+    function resize() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const d = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.round(rect.width * d));
+      canvas.height = Math.max(1, Math.round(rect.height * d));
+      ctx.setTransform(d, 0, 0, d, 0, 0);
+    }
+    resize();
+    new ResizeObserver(resize).observe(canvas.parentElement);
+    map.on('movestart zoomstart', () => { for (const p of particles) p.hist.length = 0; });
+
+    function windAt(lat, lon) {
+      const vecs = state.windVectors.length ? state.windVectors : [
+        { lat: 3.107, lon: 101.726, windSpeed: 2.0, windDirection: 220 },
+        { lat: 3.000, lon: 101.392, windSpeed: 2.8, windDirection: 230 },
+        { lat: 2.828, lon: 101.703, windSpeed: 2.2, windDirection: 215 },
+      ];
+      let wSum = 0, uSum = 0, vSum = 0;
+      for (const v of vecs) {
+        if (!Number.isFinite(v.windDirection) || !Number.isFinite(v.windSpeed)) continue;
+        const w = 1 / ((lat - v.lat) ** 2 + (lon - v.lon) ** 2 + 0.01);
+        const rad = ((v.windDirection + 180) % 360) * (Math.PI / 180);
+        const spd = Math.max(0.7, v.windSpeed);
+        uSum += w * Math.sin(rad) * spd; vSum += w * Math.cos(rad) * spd; wSum += w;
+      }
+      return wSum ? { dLon: (uSum / wSum) * 0.0014, dLat: (vSum / wSum) * 0.0014 } : { dLon: 0.0015, dLat: 0.001 };
+    }
+
+    let last = 0;
+    function frame(t) {
+      requestAnimationFrame(frame);
+      if (document.hidden || !state.motion || state.view !== 'live' || t - last < 36) return;
+      last = t;
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) return;
+      ctx.clearRect(0, 0, w, h);
+
+      for (const p of particles) {
+        p.age += 1;
+        if (p.age > p.maxAge) {
+          p.lat = 2.65 + Math.random() * 0.72; p.lon = 101.20 + Math.random() * 0.75;
+          p.age = 0; p.hist.length = 0;
+        }
+        const vec = windAt(p.lat, p.lon);
+        p.lon += vec.dLon; p.lat += vec.dLat;
+        const pt = map.latLngToContainerPoint([p.lat, p.lon]);
+        p.hist.push({ x: pt.x, y: pt.y });
+        if (p.hist.length > 12) p.hist.shift();
+
+        if (p.hist.length > 2) {
+          ctx.beginPath();
+          ctx.moveTo(p.hist[0].x, p.hist[0].y);
+          for (let i = 1; i < p.hist.length; i += 1) ctx.lineTo(p.hist[i].x, p.hist[i].y);
+          ctx.strokeStyle = state.theme === 'dark' ? 'rgba(148, 210, 204, 0.42)' : 'rgba(29, 127, 136, 0.34)';
+          ctx.globalAlpha = Math.sin((p.age / p.maxAge) * Math.PI);
+          ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function renderMapFallback() {
+    const host = $('#live-svg-fallback');
+    if (!host) return;
+    host.hidden = false;
+    const offset = getMapHourOffset();
+    const paths = FB.landPaths || [];
+    const b = FB.mapBounds || { lon0: 94.5, lon1: 115.5, lat0: -4.2, lat1: 7.2, w: 640, h: 360 };
+    const proj = (lon, lat) => [((lon - b.lon0) / (b.lon1 - b.lon0)) * b.w, ((b.lat1 - lat) / (b.lat1 - b.lat0)) * b.h];
+
+    const landCol = state.theme === 'dark' ? '#172832' : '#d8e3de';
+    const landStroke = state.theme === 'dark' ? '#2c4755' : '#a8bab2';
+
+    const nodesHtml = AREAS.map((area) => {
+      const [cx, cy] = proj(area.lon, area.lat);
+      const val = regionValueAtOffset(regionById(area.id), offset);
+      const col = LEVEL_HEX[val.lv ?? 0];
+      const isSel = state.area === area.id;
+      const lbl = isZh() ? area.zh.split(' · ')[0] : area.en.split(' · ')[0];
+      return `<g class="fb-node" data-fb-area="${area.id}" style="cursor:pointer">
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 5.2 : 3.5}" fill="${col}" opacity="0.22"/>
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 2.1 : 1.5}" fill="${col}" stroke="#fff" stroke-width="0.5"/>
+        <text x="${(cx + 2.8).toFixed(1)}" y="${(cy + 0.9).toFixed(1)}" font-size="2.6" font-weight="700" fill="var(--ink)">${lbl} ${fmtNum(val.pm)}</text>
+      </g>`;
+    }).join('');
+
+    host.innerHTML = `<svg viewBox="186 105 56 54" preserveAspectRatio="xMidYMid slice">
+      <g fill="${landCol}" stroke="${landStroke}" stroke-width="0.35">${paths.map((d) => `<path d="${d}"/>`).join('')}</g>
+      ${nodesHtml}</svg>`;
+    host.querySelectorAll('.fb-node').forEach((g) => { g.onclick = () => selectPlace(g.dataset.fbArea); });
+  }
+
+  function selectPlace(placeId) {
+    const areaId = AREAS.some((a) => a.id === placeId) ? placeId : 'KL_City';
+    state.placeFocus = areaId;
+    state.area = areaId;
+    state.displayName = null;
+    if (state.leafletMap) {
+      const target = areaMeta(areaId);
+      state.leafletMap.flyTo([target.lat, target.lon], 11, { animate: !reducedMotion(), duration: 0.8 });
+    }
+    renderLiveView();
+  }
+
+  // ------------------------------------------------------------------ 3. SEARCH & GPS LOCATE
+  function performSearch() {
+    const q = $('#place-search').value.trim().toLowerCase();
+    const box = $('#search-results');
+    if (!q) { box.hidden = true; return; }
+    const hits = [];
+    for (const a of AREAS) {
+      const m = a.aliases.find((x) => x.includes(q));
+      if (m) hits.push({ id: a.id, label: m, sub: isZh() ? `${a.zh} · 区域格点` : `${a.en} · Regional grid` });
+    }
+    box.hidden = false;
+    box.replaceChildren();
+    if (!hits.length) {
+      const p = document.createElement('p');
+      p.textContent = isZh()
+        ? '未匹配到已核实区域。支持吉隆坡（含 Batu Muda / PJ / Shah Alam）、巴生港、雪邦（含 Putrajaya / Banting）。'
+        : 'No verified region match. Try Kuala Lumpur, Batu Muda, Shah Alam, Port Klang, Sepang, or Putrajaya.';
+      box.appendChild(p);
+      return;
+    }
+    for (const h of hits) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.innerHTML = `<span>${h.label}</span><small>${h.sub}</small>`;
+      btn.onclick = () => {
+        box.hidden = true;
+        $('#place-search').value = '';
+        selectPlace(h.id);
+      };
+      box.appendChild(btn);
+    }
+  }
+
+  function locateUser() {
+    const notice = $('#geo-notice'), txt = $('#geo-notice-text');
+    if (!navigator.geolocation) {
+      notice.hidden = false;
+      txt.textContent = isZh() ? '当前浏览器不支持定位，请手动选择上方区域。' : 'Geolocation is unsupported in this browser.';
+      return;
+    }
+    const btn = $('#btn-locate');
+    btn.disabled = true;
+    navigator.geolocation.getCurrentPosition((pos) => {
+      btn.disabled = false;
+      const { latitude, longitude } = pos.coords;
+      state.userLoc = { lat: latitude, lon: longitude };
+      let nearest = AREAS[0], bestKm = Infinity;
+      for (const a of AREAS) {
+        const km = haversineKm(latitude, longitude, a.lat, a.lon);
+        if (km < bestKm) { bestKm = km; nearest = a; }
+      }
+      notice.hidden = false;
+      const myGeoBtn = $('#btn-open-malaysia-geo');
+      if (myGeoBtn) myGeoBtn.hidden = bestKm <= 60;
+      txt.textContent = bestKm <= 60
+        ? (isZh()
+          ? `已定位 (${latitude.toFixed(3)}°N, ${longitude.toFixed(3)}°E) · 距最近的 ${nearest.zh} 格点约 ${bestKm.toFixed(1)} km（区域模式非街道级实测）。`
+          : `Located (${latitude.toFixed(3)}°N, ${longitude.toFixed(3)}°E) · ~${bestKm.toFixed(1)} km from ${nearest.en} regional cell.`)
+        : (isZh()
+          ? `你当前位于大吉隆坡支持区域之外（距 ${nearest.zh} ${bestKm.toFixed(0)} km），可手动选择大吉隆坡三区或打开全马参考。`
+          : `Your location is outside Greater KL (~${bestKm.toFixed(0)} km from ${nearest.en}). Choose a KL area or view Malaysia reference.`);
+      if (bestKm <= 60) selectPlace(nearest.id);
+      else paintLiveMap();
+    }, (err) => {
+      btn.disabled = false;
+      notice.hidden = false;
+      const myGeoBtn = $('#btn-open-malaysia-geo');
+      if (myGeoBtn) myGeoBtn.hidden = true;
+      txt.textContent = err.code === 1
+        ? (isZh() ? '你取消了定位授权，可继续通过搜索或区域卡片查看数据。' : 'Location permission declined; select an area manually.')
+        : (isZh() ? '暂时无法获取定位，请手动选择区域。' : 'Location unavailable; please choose an area manually.');
+    }, { enableHighAccuracy: false, timeout: 9000 });
+  }
+
+  // ------------------------------------------------------------------ 4. LANGUAGE & THEME
+  function applyLang() {
+    document.documentElement.lang = isZh() ? 'zh-Hans' : 'en';
+    document.title = isZh() ? 'HazeGuard KL · 大吉隆坡空气风险与 3 小时短临预警' : 'HazeGuard KL · Greater KL Air Quality & 3-Hour Forecast';
+    const dict = I18N[state.lang];
+    $$('[data-i18n]').forEach((el) => { const k = el.dataset.i18n; if (dict[k]) el.textContent = dict[k]; });
+    $$('[data-i18n-html]').forEach((el) => { const k = el.dataset.i18nHtml; if (dict[k]) el.innerHTML = dict[k]; });
+    $('#bounds-modal-body').innerHTML = [dict.boundsP1, dict.boundsP2, dict.boundsP3, dict.boundsP4].map((p) => `<p>${p}</p>`).join('');
+    $('#btn-lang').textContent = isZh() ? 'EN' : '中文';
+    $('#place-search').placeholder = isZh() ? '搜索地点：吉隆坡、Batu Muda、Shah Alam、雪邦、布城…' : 'Search place: KL, Batu Muda, Shah Alam, Sepang, Putrajaya…';
+    $('#btn-motion').title = isZh() ? '切换背景粒子动效' : 'Toggle ambient motion';
+    $('#btn-refresh').title = isZh() ? '检查更新' : 'Check for updates';
+    $('#btn-theme').title = isZh() ? '切换浅色 / 深色' : 'Switch light / dark theme';
+    if (state.rpPlaying) $('#rp-play').textContent = isZh() ? '⏸ 暂停' : '⏸ Pause';
+
+    AREAS.forEach((a) => {
+      const nEl = document.querySelector(`[data-area-name="${a.id}"]`);
+      const sEl = document.querySelector(`[data-area-sub="${a.id}"]`);
+      if (nEl) nEl.textContent = isZh() ? a.zh : a.en;
+      if (sEl) sEl.textContent = isZh() ? a.subZh : a.subEn;
+    });
+    $$('.pill-tab').forEach((btn) => {
+      const p = PERSONAS.find((x) => x.id === btn.dataset.persona);
+      if (p) btn.textContent = isZh() ? p.zh : p.en;
+    });
+    const tickLabels = isZh() ? ['现在', '+6 小时', '+12 小时', '+18 小时', '+24 小时'] : ['Now', '+6h', '+12h', '+18h', '+24h'];
+    ['#tick-0', '#tick-6', '#tick-12', '#tick-18', '#tick-24'].forEach((s, i) => { const el = $(s); if (el) el.textContent = tickLabels[i]; });
+  }
+
+  function applyTheme(theme) {
+    state.theme = theme;
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('hg-redesign-theme', theme); } catch (_) {}
+    paintLiveMap();
+    if ($('#malaysia-dialog')?.open) renderMalaysiaView();
+    if (state.view === 'replay') renderReplayMap();
+  }
+
+  function applyMotion(enabled) {
+    state.motion = Boolean(enabled) && !reducedMotion();
+    document.body.classList.toggle('motion-off', !state.motion);
+    const btn = $('#btn-motion');
+    if (btn) btn.setAttribute('aria-pressed', String(state.motion));
+    try { localStorage.setItem('hg-redesign-motion', state.motion ? 'on' : 'off'); } catch (_) {}
+    if (state.motion) initFluidBackdrop();
+  }
+
+  // ------------------------------------------------------------------ 5. DATA LOADING
+  function mytCurrentHourIso() {
+    const d = new Date(Date.now() + 8 * 3600000);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}T${String(d.getUTCHours()).padStart(2, '0')}:00:00+08:00`;
+  }
+
+  async function fetchDirectOpenMeteo() {
+    const lats = AREAS.map((a) => a.lat).join(','), lons = AREAS.map((a) => a.lon).join(',');
+    const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lats}&longitude=${lons}&hourly=pm2_5&past_days=1&forecast_days=3&domains=cams_global&timezone=Asia%2FKuala_Lumpur`;
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
+    const payload = await res.json();
+    const refIso = mytCurrentHourIso(), refMs = Date.parse(refIso);
+    const validIso = new Date(refMs + 11 * 3600000).toISOString().slice(0, 19) + '+08:00';
+    const regions = AREAS.map((area, idx) => {
+      const blk = payload[idx], times = blk.hourly?.time || [], vals = blk.hourly?.pm2_5 || [];
+      const rows = [];
+      for (let i = 0; i < times.length; i += 1) {
+        const tIso = times[i].length === 16 ? `${times[i]}:00+08:00` : times[i];
+        const ms = Date.parse(tIso);
+        if (ms >= refMs && ms <= refMs + 24 * 3600000) rows.push({ time: tIso, pm: vals[i] });
+      }
+      const cur = rows[0]?.pm ?? null, fut = rows[3]?.pm ?? null;
+      return { id: area.id, lat: area.lat, lon: area.lon, dataLat: blk.latitude, dataLon: blk.longitude,
+        current: cur, forecast: fut, currentLevel: levelOf(cur), forecastLevel: levelOf(fut), hours: rows };
+    });
+    return { status: 'fresh', source: 'Open-Meteo / CAMS (direct)', retrievedAt: new Date().toISOString(),
+      referenceTime: refIso, validTime: validIso, ageSeconds: 0, nativeScaleKm: 45, regions };
+  }
+
+  async function loadLive({ force = false, withVeil = false } = {}) {
+    $('#status-text').textContent = isZh() ? '正在更新…' : 'Updating…';
+    const veilToken = withVeil ? showLoadingVeil(force ? 'refresh' : 'boot') : 0;
+    const minDelay = veilToken ? new Promise((r) => setTimeout(r, force ? 680 : 880)) : Promise.resolve();
+    let loaded = false;
+    try {
+      const [liveRes, bootRes, windRes] = await Promise.all([
+        fetch('/api/live' + (force ? '?refresh=1' : ''), { cache: 'no-store' }),
+        state.boot ? Promise.resolve(null) : fetch('/api/bootstrap', { cache: 'no-store' }).catch(() => null),
+        fetch('/api/live_wind' + (force ? '?refresh=1' : ''), { cache: 'no-store' }).catch(() => null),
+      ]);
+      if (liveRes.ok) {
+        const d = await liveRes.json();
+        if (d && Array.isArray(d.regions) && d.regions.length > 0) { state.live = d; state.liveSource = 'api'; loaded = true; }
+      }
+      if (bootRes && bootRes.ok) state.boot = await bootRes.json();
+      if (windRes && windRes.ok) {
+        const w = await windRes.json();
+        if (w?.vectors?.length) state.windVectors = w.vectors;
+      }
+    } catch (_) {}
+
+    if (!loaded) {
+      try { state.live = await fetchDirectOpenMeteo(); state.liveSource = 'open-meteo'; loaded = true; } catch (_) {}
+    }
+    if (!loaded && FB.liveFallback) {
+      state.live = JSON.parse(JSON.stringify(FB.liveFallback));
+      state.live.status = 'cached'; state.liveSource = 'snapshot'; loaded = true;
+    }
+    renderLiveView();
+    await minDelay;
+    if (veilToken) hideLoadingVeil(veilToken);
+  }
+
+  async function loadMalaysia({ force = false } = {}) {
+    try {
+      const res = await fetch('/api/malaysia' + (force ? '?refresh=1' : ''), { cache: 'no-store' });
+      if (res.ok) {
+        const d = await res.json();
+        if (d && Array.isArray(d.regions) && d.regions.length > 0) {
+          state.malaysia = d;
+          renderMalaysiaView();
+          return;
+        }
+      }
+    } catch (_) {}
+    if (!state.malaysia && FB.malaysiaFallback) {
+      state.malaysia = JSON.parse(JSON.stringify(FB.malaysiaFallback));
+      state.malaysia.status = 'cached';
+    }
+    renderMalaysiaView();
+  }
+
+  // ------------------------------------------------------------------ 6. RENDER LIVE VIEW
+  function renderLiveView() {
+    renderStatusAndBanner();
+    renderRegionCards();
+    renderHeroCard();
+    renderCompare();
+    renderLiveChart();
+    paintLiveMap();
+    renderTrustStrip();
+    const v = state.windVectors.find((x) => x.id === state.area) || state.windVectors[0];
+    $('#map-wind-text').textContent = (v && Number.isFinite(v.windSpeed))
+      ? (isZh() ? `10m 风速 ${v.windSpeed.toFixed(1)} m/s · CAMS 45 km` : `10m wind ${v.windSpeed.toFixed(1)} m/s · CAMS 45 km`)
+      : (isZh() ? '10m 轻风流场 · CAMS 45 km' : '10m wind flow · CAMS 45 km');
+  }
+
+  function renderStatusAndBanner() {
+    const pill = $('#live-status-pill'), txt = $('#status-text'), banner = $('#live-notice-banner');
+    if (!state.live) {
+      pill.dataset.status = 'unavailable'; txt.textContent = isZh() ? '暂无数据' : 'Unavailable';
+      banner.hidden = false; return;
+    }
+    const refClock = fmtClock(state.live.referenceTime);
+    if (state.liveSource === 'snapshot') {
+      pill.dataset.status = 'cached';
+      txt.textContent = isZh() ? `快照 · ${fmtDateShort(state.live.referenceTime)}` : `Snapshot · ${fmtDateShort(state.live.referenceTime)}`;
+      banner.hidden = false;
+      $('#notice-title').textContent = isZh() ? '当前为离线实采快照' : 'Offline Project Snapshot';
+      $('#notice-desc').textContent = isZh()
+        ? `暂未连上实时上游，展示项目实采快照 (${fmtDateShort(state.live.referenceTime)} MYT)。`
+        : `Upstream unreachable; displaying archived sample (${fmtDateShort(state.live.referenceTime)} MYT).`;
+    } else if (state.live.status === 'cached') {
+      pill.dataset.status = 'cached';
+      const mins = Math.max(1, Math.round((state.live.ageSeconds || 0) / 60));
+      txt.textContent = isZh() ? `缓存 · ${mins} 分钟前` : `Cached · ${mins}m ago`;
+      banner.hidden = false;
+      $('#notice-title').textContent = isZh() ? '使用缓存预报' : 'Cached Forecast';
+      $('#notice-desc').textContent = isZh() ? `展示 ${mins} 分钟前获取的 CAMS 缓存预报。` : `Showing CAMS forecast cached ${mins} minutes ago.`;
+    } else {
+      pill.dataset.status = 'fresh';
+      txt.textContent = isZh() ? `实时 · ${refClock} MYT` : `Live · ${refClock} MYT`;
+      banner.hidden = true;
+    }
+  }
+
+  function renderRegionCards() {
+    const off = state.departureOffset;
+    AREAS.forEach((area) => {
+      const r = regionById(area.id);
+      const card = document.querySelector(`.region-card[data-area="${area.id}"]`);
+      if (!card) return;
+      const active = area.id === state.area;
+      card.classList.toggle('active', active);
+      card.setAttribute('aria-selected', String(active));
+
+      const dep = regionValueAtOffset(r, off);
+      const fut = regionValueAtOffset(r, off + 3);
+      const badge = $(`#rc-badge-${area.id}`);
+      badge.dataset.level = String(dep.lv ?? 0);
+      badge.textContent = dep.lv == null ? '—' : `L${dep.lv} ${LEVELS[state.lang][dep.lv]}`;
+      $(`#rc-pm-${area.id}`).textContent = fmtNum(dep.pm);
+      const nextEl = $(`#rc-next-${area.id}`);
+      if (dep.pm != null && fut.pm != null) {
+        const diff = fut.pm - dep.pm;
+        nextEl.textContent = `+3h ${fmtNum(fut.pm)} ${Math.abs(diff) < 1 ? '·' : diff > 0 ? '↑' : '↓'}`;
+      } else nextEl.textContent = '+3h —';
+    });
+  }
+
+  function renderHeroCard() {
+    const r = regionById(state.area), meta = areaMeta(state.area);
+    const label = state.displayName ? state.displayName[state.lang] : (isZh() ? meta.zh : meta.en);
+    const off = state.departureOffset;
+    $('#hero-area-label').textContent = off === 0
+      ? (isZh() ? `${label} · 当前 PM2.5` : `${label} · PM2.5 Now`)
+      : (isZh() ? `${label} · +${off}h 出发预报` : `${label} · +${off}h Departure`);
+    if (!r) return;
+
+    const dep = regionValueAtOffset(r, off);
+    const fut = regionValueAtOffset(r, off + 3);
+    const lv = dep.lv ?? 0;
+    document.body.dataset.risk = String(lv);
+    state.orbRisk = lv;
+
+    $('#hero-pm').textContent = fmtNum(dep.pm);
+    const pill = $('#hero-level-pill');
+    pill.dataset.level = String(lv);
+    pill.textContent = levelText(lv);
+
+    const capped = Math.max(0, Math.min(dep.pm ?? 0, 80));
+    $('#gauge-pin').style.left = `${(capped / 80) * 100}%`;
+    $('#verdict-box').dataset.level = String(lv);
+    $('#hero-advice').textContent = adviceFor(lv).general;
+
+    $('#horizon-label').textContent = isZh()
+      ? `出发后 3 小时 (${fmtClock(fut.time)})`
+      : `3h After Departure (${fmtClock(fut.time)})`;
+    $('#horizon-pm').textContent = fmtNum(fut.pm);
+    const hLvEl = $('#horizon-level');
+    hLvEl.dataset.level = String(fut.lv ?? 0);
+    hLvEl.textContent = levelText(fut.lv ?? 0);
+
+    const deltaEl = $('#horizon-delta');
+    if (dep.pm != null && fut.pm != null) {
+      const diff = fut.pm - dep.pm;
+      if (Math.abs(diff) < 1) { deltaEl.dataset.dir = 'flat'; deltaEl.textContent = isZh() ? '· 与出发接近' : '· Steady'; }
+      else if (diff > 0) { deltaEl.dataset.dir = 'up'; deltaEl.textContent = isZh() ? `↑ 升高 ${diff.toFixed(1)}` : `↑ +${diff.toFixed(1)}`; }
+      else { deltaEl.dataset.dir = 'down'; deltaEl.textContent = isZh() ? `↓ 下降 ${Math.abs(diff).toFixed(1)}` : `↓ -${Math.abs(diff).toFixed(1)}`; }
+    } else { deltaEl.dataset.dir = 'flat'; deltaEl.textContent = '—'; }
+
+    $('#hero-stamp').textContent = dep.time ? `${fmtDateShort(dep.time)} MYT` : '—';
+
+    // Windows
+    const pts = ((r && r.hours) || []).map((h) => ({ t: new Date(h.time), v: h.pm })).filter((p) => Number.isFinite(p.v));
+    const wins = windowsOf(pts, 3);
+    if (wins.length) {
+      let best = wins[0], worst = wins[0];
+      for (const w of wins) { if (w.mean < best.mean) best = w; if (w.mean > worst.mean) worst = w; }
+      const span = (w) => `${fmtClock(pts[w.i].t.toISOString())}–${fmtClock(pts[w.j].t.toISOString())}`;
+      const bestLv = levelOf(best.mean) ?? 0, worstLv = levelOf(worst.mean) ?? 0;
+      const isDay = (mytParts(pts[best.i].t)?.hour ?? 12) >= 6 && (mytParts(pts[best.i].t)?.hour ?? 12) < 18;
+      const good = bestLv < 2;
+      $('#win-best-k').textContent = !good ? (isZh() ? '全天偏高 (相对最低)' : 'Lowest Stretch') : isDay ? (isZh() ? '最佳外出 / 通风' : 'Best Time Outside') : (isZh() ? '夜间最干净' : 'Cleanest Night');
+      $('#win-worst-k').textContent = isZh() ? '建议避开高峰' : 'Peak Risk Window';
+      $('#win-best-t').textContent = span(best); $('#win-worst-t').textContent = span(worst);
+      $('#win-best-v').textContent = isZh() ? `均值 ${best.mean.toFixed(1)} · L${bestLv}` : `Mean ${best.mean.toFixed(1)} · L${bestLv}`;
+      $('#win-worst-v').textContent = isZh() ? `均值 ${worst.mean.toFixed(1)} · L${worstLv}` : `Mean ${worst.mean.toFixed(1)} · L${worstLv}`;
+      $('#win-best-tile').dataset.good = String(good);
+      $('#win-worst-tile').dataset.good = String(worstLv <= 1);
+    }
+
+    // Audience
+    const p = PERSONAS.find((x) => x.id === state.persona) || PERSONAS[0];
+    $$('.pill-tab').forEach((btn) => {
+      const sel = btn.dataset.persona === p.id;
+      btn.classList.toggle('active', sel);
+      btn.setAttribute('aria-selected', String(sel));
+    });
+    const shownLv = Math.min(3, lv + p.offset);
+    let advice = adviceFor(shownLv)[p.kind] || adviceFor(lv)[p.kind];
+    if (p.extra) advice += isZh() ? ' 把重体力时段调至最佳窗口，其余每小时入室休息 15 分钟。' : ' Shift heavy tasks into the cleanest window and rest indoors 15m hourly.';
+    $('#persona-advice').textContent = advice;
+    $('#persona-why').textContent = isZh() ? p.whyZh : p.whyEn;
+    const nextLv = fut.lv ?? lv;
+    if (nextLv > lv) $('#persona-next').textContent = isZh() ? `↑ 3 小时后 (${fmtClock(fut.time)}) 升至 L${nextLv} ${LEVELS.zh[nextLv]}，建议提前关窗。` : `↑ Rises to L${nextLv} ${LEVELS.en[nextLv]} by ${fmtClock(fut.time)}.`;
+    else if (nextLv < lv) $('#persona-next').textContent = isZh() ? `↓ 3 小时后 (${fmtClock(fut.time)}) 回落至 L${nextLv} ${LEVELS.zh[nextLv]}，可稍后出门。` : `↓ Drops to L${nextLv} ${LEVELS.en[nextLv]} by ${fmtClock(fut.time)}.`;
+    else $('#persona-next').textContent = isZh() ? `· 接下来 3 小时维持 L${lv} ${LEVELS.zh[lv]}。` : `· Holds at L${lv} ${LEVELS.en[lv]} over the next 3 hours.`;
+  }
+
+  function renderCompare() {
+    const panel = $('#compare-panel');
+    panel.hidden = !state.compareOpen;
+    $('#btn-toggle-compare').setAttribute('aria-expanded', String(state.compareOpen));
+    if (!state.compareOpen) return;
+
+    const orig = regionById(state.area), dest = regionById(state.compareDest);
+    const off = state.departureOffset;
+    const origVal = regionValueAtOffset(orig, off), destVal = regionValueAtOffset(dest, off);
+    const destMeta = areaMeta(state.compareDest);
+    const destName = isZh() ? destMeta.zh.split(' · ')[0] : destMeta.en.split(' · ')[0];
+
+    if (state.area === state.compareDest) {
+      $('#compare-copy').textContent = isZh() ? '两地位于同一监测区域，请选择其他区域对比。' : 'Origin and destination share the same regional grid.';
+      return;
+    }
+    if (origVal.pm != null && destVal.pm != null) {
+      const diff = destVal.pm - origVal.pm;
+      $('#compare-copy').textContent = isZh()
+        ? `${destName} 同时刻为 ${destVal.pm.toFixed(1)} µg/m³ (${levelText(destVal.lv)})，比当前出发地${diff >= 0 ? '高' : '低'} ${Math.abs(diff).toFixed(1)} µg/m³。`
+        : `${destName} is ${destVal.pm.toFixed(1)} µg/m³ (${levelText(destVal.lv)}), ${Math.abs(diff).toFixed(1)} µg/m³ ${diff >= 0 ? 'higher' : 'lower'} than origin.`;
+    }
+  }
+
+  function renderLiveChart() {
+    const host = $('#live-chart-host'), r = regionById(state.area);
+    const pts = ((r && r.hours) || []).map((h) => ({ t: new Date(h.time), v: h.pm })).filter((p) => Number.isFinite(p.v));
+    state.pts = pts; state.cursor = state.departureOffset; state.pinned = false; state.pinnedIdx = 0;
+    $('#live-chart-tip').hidden = true;
+    if (pts.length < 2) { host.innerHTML = `<p style="color:var(--muted)">—</p>`; return; }
+
+    let peak = pts[0]; for (const p of pts) if (p.v > peak.v) peak = p;
+    const mean = pts.reduce((s, p) => s + p.v, 0) / pts.length;
+    const over = pts.filter((p) => p.v >= thresholds()[1]).length;
+    $('#kpi-peak').textContent = peak.v.toFixed(1); $('#kpi-peak-at').textContent = fmtClock(peak.t.toISOString());
+    $('#kpi-mean').textContent = mean.toFixed(1); $('#kpi-over').textContent = String(over); $('#kpi-over-unit').textContent = `/ ${pts.length}h`;
+
+    const narrow = window.matchMedia('(max-width: 640px)').matches;
+    const W = narrow ? 380 : 1040, H = narrow ? 195 : 210, L = 36, R = 16, T = 18, B = 28;
+    const maxV = Math.max(65, Math.ceil(Math.max(...pts.map((p) => p.v)) / 10) * 10);
+    const x = (i) => L + (i * (W - L - R)) / (pts.length - 1);
+    const y = (v) => T + (1 - v / maxV) * (H - T - B);
+    state.geom = { W, H, L, R, T, B, x, y, maxV };
+
+    const wins = windowsOf(pts, 3);
+    let bestWin = wins[0]; for (const w of wins) if (w.mean < bestWin.mean) bestWin = w;
+    const bandX = bestWin ? x(bestWin.i) : 0, bandW = bestWin ? x(bestWin.j) - x(bestWin.i) : 0;
+
+    const yTop = y(maxV), yBot = y(0), spanY = yBot - yTop;
+    const stopPos = (val) => Math.max(0, Math.min(1, (y(val) - yTop) / spanY)).toFixed(3);
+    const lineD = catmullRomPath(pts.map((p, i) => ({ x: x(i), y: y(p.v) })));
+    const areaD = `${lineD} L${x(pts.length - 1).toFixed(1)},${yBot.toFixed(1)} L${x(0).toFixed(1)},${yBot.toFixed(1)} Z`;
+
+    const thLines = thresholds().filter((v) => v < maxV).map((v) => `
+      <line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--border-strong)" stroke-dasharray="4 4" stroke-width="1"/>
+      <text x="${L - 6}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="10.5">${v}</text>`).join('');
+    const step = narrow ? 6 : 4;
+    const xTicks = pts.map((p, i) => (i % step === 0 || i === pts.length - 1) ? `<text x="${x(i).toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="var(--muted)" font-size="10.5">${fmtClock(p.t.toISOString())}</text>` : '').join('');
+
+    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" tabindex="0" aria-label="${isZh() ? '未来24小时浓度曲线' : '24-hour trajectory'}">
+      <defs>
+        <linearGradient id="hgLineGrad" gradientUnits="userSpaceOnUse" x1="0" y1="${yTop}" x2="0" y2="${yBot}">
+          <stop offset="0%" stop-color="var(--l3)"/><stop offset="${stopPos(55)}" stop-color="var(--l3)"/>
+          <stop offset="${stopPos(40)}" stop-color="var(--l2)"/><stop offset="${stopPos(22)}" stop-color="var(--l1)"/>
+          <stop offset="${stopPos(12)}" stop-color="var(--l0)"/><stop offset="100%" stop-color="var(--l0)"/>
+        </linearGradient>
+        <linearGradient id="hgAreaGrad" gradientUnits="userSpaceOnUse" x1="0" y1="${yTop}" x2="0" y2="${yBot}">
+          <stop offset="0%" stop-color="var(--l3)" stop-opacity="0.22"/>
+          <stop offset="${stopPos(45)}" stop-color="var(--l2)" stop-opacity="0.14"/>
+          <stop offset="${stopPos(20)}" stop-color="var(--l1)" stop-opacity="0.09"/>
+          <stop offset="100%" stop-color="var(--l0)" stop-opacity="0.02"/>
+        </linearGradient>
+      </defs>
+      ${bestWin ? `<rect x="${bandX.toFixed(1)}" y="${T}" width="${bandW.toFixed(1)}" height="${(yBot - T).toFixed(1)}" fill="var(--l0)" opacity="0.11" rx="6"/>
+        ${bandW > 36 ? `<text x="${(bandX + bandW / 2).toFixed(1)}" y="${T + 13}" text-anchor="middle" fill="var(--l0)" font-size="10" font-weight="700">${isZh() ? '最佳 3h 窗口' : 'BEST 3H'}</text>` : ''}` : ''}
+      ${thLines}
+      <path d="${areaD}" fill="url(#hgAreaGrad)"/>
+      <path d="${lineD}" fill="none" stroke="url(#hgLineGrad)" stroke-width="2.8" stroke-linecap="round"/>
+      <circle cx="${x(pts.indexOf(peak)).toFixed(1)}" cy="${y(peak.v).toFixed(1)}" r="4" fill="var(--surface-solid)" stroke="var(--ink)" stroke-width="2"/>
+      <g class="cross" hidden><line class="cross-line" y1="${T}" y2="${yBot.toFixed(1)}" stroke="var(--ink)" stroke-width="1" stroke-dasharray="3 3" opacity="0.5"/>
+        <circle class="cross-dot" r="5" fill="var(--surface-solid)" stroke="var(--accent)" stroke-width="2.5"/></g>
+      ${xTicks}
+    </svg>`;
+    wireLiveChart(host.querySelector('svg'));
+  }
+
+  function paintChartCursor(idx, { tip = false } = {}) {
+    const pts = state.pts, g = state.geom;
+    if (!pts.length || !g) return;
+    const i = Math.max(0, Math.min(pts.length - 1, idx));
+    const changed = state.cursor !== i;
+    state.cursor = i;
+    const p = pts[i], px = g.x(i), py = g.y(p.v), lv = levelOf(p.v) ?? 0;
+    const clock = fmtClock(p.t.toISOString()), dateStr = dayTick(p.t);
+
+    const cross = $('#live-chart-host svg')?.querySelector('.cross');
+    if (cross) {
+      cross.removeAttribute('hidden');
+      cross.querySelector('.cross-line').setAttribute('x1', px);
+      cross.querySelector('.cross-line').setAttribute('x2', px);
+      cross.querySelector('.cross-dot').setAttribute('cx', px);
+      cross.querySelector('.cross-dot').setAttribute('cy', py);
+    }
+
+    $('#ro-when').textContent = i === 0 ? (isZh() ? `现在 ${clock}` : `Now ${clock}`) : `${dateStr} ${clock}`;
+    $('#ro-v').textContent = fmtNum(p.v);
+    const lvEl = $('#ro-lv'); lvEl.dataset.level = String(lv); lvEl.textContent = levelText(lv);
+
+    const delta = p.v - pts[0].v, dEl = $('#ro-delta');
+    if (i === 0) { dEl.textContent = ''; dEl.dataset.dir = 'flat'; }
+    else if (Math.abs(delta) < 0.5) { dEl.textContent = isZh() ? '与现在接近' : 'Close to now'; dEl.dataset.dir = 'flat'; }
+    else if (delta > 0) { dEl.textContent = isZh() ? `↑ 比现在高 ${delta.toFixed(1)}` : `↑ +${delta.toFixed(1)}`; dEl.dataset.dir = 'up'; }
+    else { dEl.textContent = isZh() ? `↓ 比现在低 ${Math.abs(delta).toFixed(1)}` : `↓ -${Math.abs(delta).toFixed(1)}`; dEl.dataset.dir = 'down'; }
+
+    const scrub = $('#live-scrubber');
+    if (scrub && Number(scrub.value) !== i) scrub.value = String(i);
+
+    const tipEl = $('#live-chart-tip');
+    if (tip) {
+      tipEl.hidden = false;
+      tipEl.innerHTML = `<span class="tip-t">${dateStr} ${clock}</span><span class="tip-v">${fmtNum(p.v)} µg/m³</span><span class="tip-l">${levelText(lv)}</span>`;
+      const ratio = px / g.W;
+      tipEl.dataset.edge = ratio < 0.16 ? 'left' : ratio > 0.84 ? 'right' : 'mid';
+      tipEl.style.left = `${ratio * 100}%`; tipEl.style.top = `${(py / g.H) * 100}%`;
+    } else tipEl.hidden = true;
+
+    $('#curve-live-aria').textContent = `${dateStr} ${clock}, ${fmtNum(p.v)} µg/m³, ${levelText(lv)}`;
+    if (changed && state.mapTimeMode === 'scrub') paintLiveMap();
+  }
+
+  function wireLiveChart(svg) {
+    if (!svg) return;
+    const scrub = $('#live-scrubber'), n = state.pts.length;
+    scrub.max = String(n - 1); scrub.value = String(state.cursor);
+    const idxFromX = (cx) => {
+      const rect = svg.getBoundingClientRect(), { W, L, R } = state.geom;
+      return Math.round((((((cx - rect.left) / rect.width) * W) - L) / (W - L - R)) * (n - 1));
+    };
+    svg.addEventListener('pointermove', (ev) => { if (ev.pointerType !== 'touch' || ev.buttons) paintChartCursor(idxFromX(ev.clientX), { tip: true }); });
+    svg.addEventListener('pointerdown', (ev) => {
+      const idx = Math.max(0, Math.min(n - 1, idxFromX(ev.clientX)));
+      state.pinned = true; state.pinnedIdx = idx; state.mapTimeMode = 'scrub';
+      paintChartCursor(idx, { tip: true }); paintLiveMap();
+    });
+    svg.addEventListener('pointerleave', () => paintChartCursor(state.pinned ? state.pinnedIdx : state.departureOffset, { tip: false }));
+    svg.addEventListener('keydown', (ev) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) return;
+      ev.preventDefault();
+      const next = Math.max(0, Math.min(n - 1, ev.key === 'Home' ? 0 : ev.key === 'End' ? n - 1 : state.cursor + (ev.key === 'ArrowRight' ? 1 : -1)));
+      state.pinned = true; state.pinnedIdx = next; state.mapTimeMode = 'scrub';
+      paintChartCursor(next, { tip: false }); paintLiveMap();
+    });
+    scrub.oninput = () => {
+      const idx = Number(scrub.value);
+      state.pinned = true; state.pinnedIdx = idx; state.mapTimeMode = 'scrub';
+      paintChartCursor(idx, { tip: false }); paintLiveMap();
+    };
+    paintChartCursor(state.cursor, { tip: false });
+  }
+
+  function renderTrustStrip() {
+    const r = regionById(state.area);
+    if (r && state.live) {
+      const km = haversineKm(r.lat, r.lon, r.dataLat ?? r.lat, r.dataLon ?? r.lon);
+      const scale = state.live.nativeScaleKm || 45, mins = Math.max(0, Math.round((state.live.ageSeconds || 0) / 60));
+      $('#trust-grid-v').textContent = isZh() ? `~${scale} km 格点 · 距中心 ${km.toFixed(1)} km` : `~${scale} km cell · ${km.toFixed(1)} km offset`;
+      $('#trust-grid-p').textContent = isZh() ? `来自 Open-Meteo / CAMS 模式格点（${mins} 分钟前获取），非地面单点仪器。` : `Open-Meteo / CAMS grid cell (${mins}m ago); not a roadside monitor.`;
+    }
+    const metrics = state.boot?.interval?.metrics?.test, nodeM = metrics?.by_node?.[state.area] || metrics?.overall;
+    if (nodeM) {
+      $('#trust-model-v').textContent = isZh()
+        ? `本区 90% 区间实测覆盖 ${(nodeM.PICP * 100).toFixed(1)}% (宽 ${nodeM.MPIW.toFixed(1)} µg/m³)`
+        : `90% interval covers ${(nodeM.PICP * 100).toFixed(1)}% here (width ${nodeM.MPIW.toFixed(1)})`;
+      $('#trust-model-p').textContent = isZh()
+        ? `2026 测试集总体覆盖 ${(metrics.overall.PICP * 100).toFixed(1)}%（n=${nodeM.n_samples.toLocaleString()}）。注：此为团队 M5 历史回测性能，与上方外部 CAMS 实时流独立。`
+        : `Overall test PICP ${(metrics.overall.PICP * 100).toFixed(1)}% (n=${nodeM.n_samples.toLocaleString()}). Separate from live CAMS feed.`;
+    }
+  }
+
+  // ------------------------------------------------------------------ 7. VIEW 2: MALAYSIA NATIONWIDE
+  function renderMalaysiaView() {
+    const data = state.malaysia || FB.malaysiaFallback;
+    if (!data) return;
+    const regions = data.regions || [];
+    $('#my-status').textContent = `${data.status === 'fresh' ? (isZh() ? '实时 CAMS' : 'Live CAMS') : (isZh() ? '缓存快照' : 'Cached')} · ${fmtDateShort(data.referenceTime)} MYT`;
+
+    const key = (n) => (n === 'Pulau Pinang' ? 'Penang' : n.replace(/^W\.P\. /, ''));
+    const stateMean = (stName) => {
+      const k = key(stName);
+      const pts = regions.filter((p) => p.id.split(' · ')[0] === k && Number.isFinite(p.current));
+      return pts.length ? pts.reduce((s, x) => s + x.current, 0) / pts.length : null;
+    };
+
+    const drawSide = (elId, list, vb) => {
+      const host = $(elId); if (!host) return;
+      const stroke = state.theme === 'dark' ? '#0c1419' : '#ffffff';
+      host.innerHTML = `<svg viewBox="${vb}">${list.map((s) => {
+        const v = stateMean(s.state), lv = levelOf(v), fill = lv != null ? LEVEL_HEX[lv] : '#94a3b8';
+        return `<path d="${s.d}" fill="${fill}" fill-opacity="0.82" stroke="${stroke}" stroke-width="1"><title>${s.state}: ${v != null ? v.toFixed(1) + ' µg/m³' : 'N/A'}</title></path>`;
+      }).join('')}</svg>`;
+    };
+
+    const svgMap = FB.malaysiaStatesSvg;
+    if (svgMap) {
+      drawSide('#my-west-svg', svgMap.west, '0 0 340 360');
+      drawSide('#my-east-svg', svgMap.east, '0 0 420 300');
+    }
+
+    const sorted = [...regions].sort((a, b) => (b.current ?? -1) - (a.current ?? -1));
+    $('#my-points-grid').innerHTML = sorted.map((p) => {
+      const lv = p.currentLevel ?? levelOf(p.current) ?? 0;
+      const col = p.current != null ? LEVEL_HEX[lv] : '#64748b';
+      return `<div class="my-pt-card"><div><span class="my-pt-name">${p.id}</span><div style="font-size:11.5px;color:var(--muted)">+3h ${fmtNum(p.forecast)}</div></div><span class="my-pt-val" style="color:${col}">${fmtNum(p.current)}</span></div>`;
+    }).join('');
+  }
+
+  // ------------------------------------------------------------------ 8. VIEW 3: MODEL REPLAY
+  async function loadReplaySeries(city, split) {
+    const key = `${city}/${split}`;
+    if (state.rpCache.has(key)) return state.rpCache.get(key);
+    try {
+      const res = await fetch(`/api/series?node=${encodeURIComponent(city)}&split=${split}`, { cache: 'no-store' });
+      if (res.ok) {
+        const d = await res.json();
+        const rows = d.rows.map((vals) => Object.fromEntries(d.fields.map((f, i) => [f, vals[i]])));
+        state.rpCache.set(key, rows);
+        return rows;
+      }
+    } catch (_) {}
+    const fb = FB.seriesFallback?.[city];
+    return fb ? fb.rows.map((vals) => Object.fromEntries(fb.fields.map((f, i) => [f, vals[i]]))) : [];
+  }
+
+  async function loadSnapshot(ts) {
+    if (!ts) return null;
+    if (state.rpSnapCache.has(ts)) return state.rpSnapCache.get(ts);
+    try {
+      const res = await fetch(`/api/snapshot?time=${encodeURIComponent(ts)}&mode=current&rule=${state.rpRule}`, { cache: 'no-store' });
+      if (res.ok) { const d = await res.json(); state.rpSnapCache.set(ts, d); return d; }
+    } catch (_) {}
+    const snaps = FB.snapshotsFallback || {};
+    if (snaps[ts]) return snaps[ts];
+    const keys = Object.keys(snaps).sort();
+    if (!keys.length) return null;
+    const tMs = Date.parse(ts);
+    let bestK = keys[0], bestDiff = Infinity;
+    for (const k of keys) { const diff = Math.abs(Date.parse(k) - tMs); if (diff < bestDiff) { bestDiff = diff; bestK = k; } }
+    return snaps[bestK];
+  }
+
+  async function initReplayView({ jumpFeatured = false } = {}) {
+    state.rpCity = $('#rp-city').value; state.rpSplit = $('#rp-split').value; state.rpRule = $('#rp-rule').value;
+    const rows = await loadReplaySeries(state.rpCity, state.rpSplit);
+    state.rpRows = rows;
+    if (!rows.length) return;
+
+    const dateInput = $('#rp-date');
+    dateInput.min = rows[0].timestamp.slice(0, 10);
+    dateInput.max = rows[rows.length - 1].timestamp.slice(0, 10);
+
+    if (jumpFeatured && FB.featuredIssueTime) {
+      const fi = rows.findIndex((r) => r.timestamp === FB.featuredIssueTime);
+      state.rpIdx = fi >= 0 ? fi : Math.floor(rows.length / 2);
+    } else {
+      const defTs = FB.featuredIssueTime || state.boot?.defaultTime;
+      const fi = defTs ? rows.findIndex((r) => r.timestamp === defTs) : -1;
+      state.rpIdx = fi >= 0 ? fi : Math.floor(rows.length / 2);
+    }
+
+    renderNotableMoments();
+    renderBenchSection();
+    await renderReplayFrame();
+  }
+
+  function renderNotableMoments() {
+    const rows = state.rpRows; if (!rows.length) return;
+    const ruleCol = { M5_val_tuned: 'pred_m5_tuned', M5_fixed: 'pred_m5_fixed', M6: 'pred_m6', M7: 'pred_m7' }[state.rpRule];
+    let rise = null, drop = null, peak = null, seam = null;
+    rows.forEach((r, i) => {
+      const d = r.reg - r.pm2_5;
+      if (!rise || d > rise.d) rise = { i, r, d };
+      if (!drop || d < drop.d) drop = { i, r, d };
+      if (!peak || (r[ruleCol] * 1000 + r.reg) > (peak.r[ruleCol] * 1000 + peak.r.reg)) peak = { i, r };
+      if (!seam && r.timestamp.endsWith('20:00:00') && r.pm2_5 >= 35) seam = { i, r };
+    });
+    if (!seam) { const si = rows.findIndex((r) => r.timestamp.endsWith('20:00:00')); if (si >= 0) seam = { i: si, r: rows[si] }; }
+
+    const items = [
+      rise && { k: isZh() ? '⚡ 预测骤升时刻' : '⚡ Sharp Rise', v: `+${rise.d.toFixed(1)} µg/m³`, t: rise.r.timestamp.slice(0, 16).replace('T', ' '), i: rise.i },
+      drop && { k: isZh() ? '↓ 预测回落时刻' : '↓ Rapid Easing', v: `${drop.d.toFixed(1)} µg/m³`, t: drop.r.timestamp.slice(0, 16).replace('T', ' '), i: drop.i },
+      peak && { k: isZh() ? '▲ 最高预测风险' : '▲ Peak Forecast', v: `${peak.r.reg.toFixed(1)} · L${peak.r[ruleCol]}`, t: peak.r.timestamp.slice(0, 16).replace('T', ' '), i: peak.i },
+      seam && { k: isZh() ? '🕒 20:00 模式接缝' : '🕒 20:00 Seam', v: `${seam.r.pm2_5.toFixed(1)} µg/m³`, t: seam.r.timestamp.slice(0, 16).replace('T', ' '), i: seam.i },
+    ].filter(Boolean);
+
+    $('#rp-moments-strip').innerHTML = items.map((m) => `
+      <button type="button" class="moment-btn" data-moment-idx="${m.i}">
+        <span class="moment-k">${m.k}</span>
+        <span class="moment-v">${m.v}</span>
+        <span class="moment-t">${m.t} MYT</span>
+      </button>`).join('');
+    $$('.moment-btn').forEach((b) => { b.onclick = () => { state.rpIdx = Number(b.dataset.momentIdx); renderReplayFrame(); }; });
+  }
+
+  function syncDateAndHours(curRow) {
+    const day = curRow.timestamp.slice(0, 10);
+    $('#rp-date').value = day;
+    const hourSel = $('#rp-hour-select');
+    hourSel.innerHTML = '';
+    state.rpRows.forEach((r, idx) => {
+      if (r.timestamp.startsWith(day)) {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = r.timestamp.slice(11, 16);
+        hourSel.appendChild(opt);
+      }
+    });
+    hourSel.value = String(state.rpIdx);
+  }
+
+  async function renderReplayFrame() {
+    const r = state.rpRows[state.rpIdx]; if (!r) return;
+    syncDateAndHours(r);
+
+    const ruleCol = { M5_val_tuned: 'pred_m5_tuned', M5_fixed: 'pred_m5_fixed', M6: 'pred_m6', M7: 'pred_m7' }[state.rpRule];
+    const nowLv = levelOf(r.pm2_5) ?? 0, predLv = r[ruleCol] ?? levelOf(r.reg) ?? 0;
+
+    $('#rp-issue-lbl').textContent = isZh() ? `发布时刻 (${r.timestamp.slice(5, 16).replace('T', ' ')})` : `Issue (${r.timestamp.slice(5, 16).replace('T', ' ')})`;
+    $('#rp-valid-lbl').textContent = isZh() ? `M5 +3h 预测 (${r.valid_time.slice(11, 16)})` : `M5 +3h (${r.valid_time.slice(11, 16)})`;
+    $('#rp-now-pm').textContent = fmtNum(r.pm2_5); $('#rp-now-lv').dataset.level = String(nowLv); $('#rp-now-lv').textContent = `L${nowLv}`;
+    $('#rp-pred-pm').textContent = fmtNum(r.reg); $('#rp-pred-lv').dataset.level = String(predLv); $('#rp-pred-lv').textContent = `L${predLv}`;
+    $('#rp-interval-range').textContent = (r.cal_lo != null && r.cal_hi != null) ? `${fmtNum(r.cal_lo)} – ${fmtNum(r.cal_hi)} µg/m³` : `${fmtNum(r.q05)} – ${fmtNum(r.q95)} µg/m³`;
+
+    const probs = [r.p0 || 0, r.p1 || 0, r.p2 || 0, r.p3 || 0];
+    const bars = $('#rp-prob-bar').children;
+    for (let k = 0; k < 4; k += 1) bars[k].style.width = `${(probs[k] * 100).toFixed(1)}%`;
+    $('#rp-prob-text').textContent = probs.map((p, k) => `L${k} ${(p * 100).toFixed(0)}%`).join(' · ');
+
+    $('#rp-outcome-box').hidden = !state.rpReveal;
+    $('#rp-reveal-btn').setAttribute('aria-pressed', String(state.rpReveal));
+    if (state.rpReveal) {
+      const err = r.reg - r.target_pm25_3h;
+      const inBand = r.cal_lo != null ? (r.target_pm25_3h >= r.cal_lo && r.target_pm25_3h <= r.cal_hi) : null;
+      $('#rp-outcome-text').textContent = isZh()
+        ? `实际 CAMS 结果：${fmtNum(r.target_pm25_3h)} µg/m³ (L${r.y_true}) · M5 误差 ${err >= 0 ? '+' : ''}${err.toFixed(1)}${inBand != null ? (inBand ? ' · ✓ 落入 90% 区间' : ' · ✕ 落在区间外') : ''}`
+        : `Actual CAMS: ${fmtNum(r.target_pm25_3h)} µg/m³ (L${r.y_true}) · M5 err ${err >= 0 ? '+' : ''}${err.toFixed(1)}${inBand != null ? (inBand ? ' · ✓ Inside 90% band' : ' · ✕ Outside band') : ''}`;
+    }
+
+    renderReplayChart();
+    state.rpSnapshot = await loadSnapshot(r.timestamp);
+    renderReplayMap();
+  }
+
+  function renderReplayChart() {
+    const host = $('#rp-chart-host'), slice = state.rpRows.slice(Math.max(0, state.rpIdx - 23), state.rpIdx + 1);
+    if (!slice.length) return;
+    const cur = slice[slice.length - 1], W = 620, H = 215, L = 36, R = 24, T = 18, B = 28;
+    const allVals = slice.map((s) => s.pm2_5).concat([cur.reg, cur.cal_hi || cur.q95 || 0, state.rpReveal ? cur.target_pm25_3h : 0]);
+    const maxV = Math.max(65, Math.ceil(Math.max(...allVals.filter(Number.isFinite)) / 10) * 10);
+    const totalSlots = slice.length + 2;
+    const x = (i) => L + (i * (W - L - R)) / Math.max(1, totalSlots - 1);
+    const y = (v) => T + (1 - v / maxV) * (H - T - B);
+    const obsPath = catmullRomPath(slice.map((s, i) => ({ x: x(i), y: y(s.pm2_5) })));
+    const fxX = x(totalSlots - 1), issueX = x(slice.length - 1);
+    const lo = cur.cal_lo ?? cur.q05 ?? cur.reg, hi = cur.cal_hi ?? cur.q95 ?? cur.reg;
+    const thLines = thresholds().filter((v) => v < maxV).map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--border-strong)" stroke-dasharray="4 4" stroke-width="1"/><text x="${L - 5}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="10">${v}</text>`).join('');
+
+    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Model replay forecast">
+      ${thLines}
+      <line x1="${issueX.toFixed(1)}" x2="${issueX.toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="1"/>
+      <text x="${issueX.toFixed(1)}" y="${T + 10}" text-anchor="end" dx="-4" fill="var(--muted)" font-size="10">${isZh() ? '发布时刻' : 'Issue'}</text>
+      <path d="${obsPath}" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/>
+      <line x1="${issueX.toFixed(1)}" y1="${y(cur.pm2_5).toFixed(1)}" x2="${fxX.toFixed(1)}" y2="${y(cur.reg).toFixed(1)}" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4 3"/>
+      <rect x="${(fxX - 12).toFixed(1)}" y="${y(hi).toFixed(1)}" width="24" height="${Math.max(2, y(lo) - y(hi)).toFixed(1)}" rx="6" fill="var(--accent)" opacity="0.22"/>
+      <line x1="${(fxX - 7).toFixed(1)}" x2="${(fxX + 7).toFixed(1)}" y1="${y(hi).toFixed(1)}" y2="${y(hi).toFixed(1)}" stroke="var(--accent)" stroke-width="1.5"/>
+      <line x1="${(fxX - 7).toFixed(1)}" x2="${(fxX + 7).toFixed(1)}" y1="${y(lo).toFixed(1)}" y2="${y(lo).toFixed(1)}" stroke="var(--accent)" stroke-width="1.5"/>
+      <circle cx="${fxX.toFixed(1)}" cy="${y(cur.reg).toFixed(1)}" r="5" fill="var(--accent)" stroke="#fff" stroke-width="2"/>
+      <text x="${fxX.toFixed(1)}" y="${T + 10}" text-anchor="middle" fill="var(--accent)" font-size="10" font-weight="700">+3h</text>
+      ${state.rpReveal ? `<circle cx="${fxX.toFixed(1)}" cy="${y(cur.target_pm25_3h).toFixed(1)}" r="5.5" fill="none" stroke="var(--l3)" stroke-width="2.5"/>` : ''}
+      <text x="${L}" y="${H - 7}" fill="var(--muted)" font-size="10">${slice[0].timestamp.slice(5, 16).replace('T', ' ')}</text>
+      <text x="${issueX.toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="var(--muted)" font-size="10">${cur.timestamp.slice(11, 16)}</text>
+      <text x="${fxX.toFixed(1)}" y="${H - 7}" text-anchor="end" fill="var(--accent)" font-size="10" font-weight="600">${cur.valid_time.slice(11, 16)}</text>
+    </svg>`;
+  }
+
+  function renderReplayMap() {
+    const host = $('#rp-map-host'), paths = FB.landPaths || [];
+    const bounds = FB.mapBounds || { lon0: 94.5, lon1: 115.5, lat0: -4.2, lat1: 7.2, w: 640, h: 360 };
+    const { lon0, lon1, lat0, lat1, w, h } = bounds;
+    const proj = (lon, lat) => [((lon - lon0) / (lon1 - lon0)) * w, ((lat1 - lat) / (lat1 - lat0)) * h];
+    const nodes = state.rpSnapshot || (state.boot?.nodes || []).map((n) => ({ ...n, pm: null, level: null }));
+    const landColor = state.theme === 'dark' ? '#172832' : '#d5e2dc', landStroke = state.theme === 'dark' ? '#2c4755' : '#9eb2aa';
+
+    const markers = nodes.filter((n) => n.role === 'receptor' || state.rpShowAll).map((n) => {
+      const [cx, cy] = proj(n.lon, n.lat), fill = n.level != null ? LEVEL_HEX[n.level] : '#64748b';
+      const isRec = n.role === 'receptor', isActive = n.id === state.rpCity;
+      let wind = '';
+      if (Number.isFinite(n.windDirection) && Number.isFinite(n.windSpeed) && n.windSpeed >= 0.5) {
+        const deg = (n.windDirection + 180) % 360;
+        wind = `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${deg.toFixed(0)})">
+          <line x1="0" y1="0" x2="0" y2="-16" stroke="var(--ink-2)" stroke-width="1.4" opacity="0.72"/>
+          <polygon points="0,-20 -3,-14 3,-14" fill="var(--ink-2)" opacity="0.78"/></g>`;
+      }
+      const r = isRec ? (isActive ? 7.5 : 5.5) : 4.2;
+      const ring = isActive ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="12" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-dasharray="3 2"/>` : '';
+      return `<g class="map-node" data-node="${n.id}" style="cursor:${isRec ? 'pointer' : 'default'}">
+        ${wind}${ring}<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r}" fill="${fill}" stroke="#fff" stroke-width="1.4"/>
+        ${isRec ? `<text x="${(cx + 10).toFixed(1)}" y="${(cy + 3).toFixed(1)}" font-size="10" font-weight="700" fill="var(--ink)">${n.id.replace('_', ' ')}</text>` : ''}
+      </g>`;
+    }).join('');
+
+    host.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="26-node transport map">
+      <g fill="${landColor}" stroke="${landStroke}" stroke-width="0.8">${paths.map((d) => `<path d="${d}"/>`).join('')}</g>${markers}</svg>`;
+
+    host.querySelectorAll('.map-node').forEach((gEl) => {
+      const n = nodes.find((x) => x.id === gEl.dataset.node);
+      if (!n) return;
+      const showNode = () => {
+        const roleZh = { receptor: '受体', corridor: '半岛走廊', source: '上风向源区' }[n.role] || n.role;
+        $('#rp-map-hover').textContent = `${n.id.replaceAll('_', ' ')} [${isZh() ? roleZh : n.role}] · PM2.5: ${n.pm != null ? `${n.pm.toFixed(1)} µg/m³ (L${n.level})` : '—'} · Wind: ${n.windSpeed != null ? `${n.windSpeed.toFixed(1)} m/s` : '—'}`;
+      };
+      gEl.addEventListener('pointerenter', showNode);
+      gEl.addEventListener('click', () => {
+        showNode();
+        if (n.role === 'receptor') { $('#rp-city').value = n.id; initReplayView(); }
+      });
+    });
+  }
+
+  function renderBenchSection() {
+    $$('[data-bench-tab]').forEach((b) => b.classList.toggle('active', b.dataset.benchTab === state.benchTab));
+    const tblPanel = $('#bench-table-panel'), figPanel = $('#bench-figures-panel');
+    if (state.benchTab === 'figures') {
+      tblPanel.hidden = true; figPanel.hidden = false;
+      const figs = state.details?.figures || [];
+      figPanel.innerHTML = figs.length
+        ? figs.map((f) => `<figure class="fig-card"><img src="/figures/${f}" loading="lazy" alt="${f}"><span>${f.replace('.png', '').replaceAll('_', ' ')}</span></figure>`).join('')
+        : `<p style="color:var(--muted)">${isZh() ? '诊断图需通过本地预览服务提供访问。' : 'Diagnostic figures require the local preview server.'}</p>`;
+      return;
+    }
+
+    tblPanel.hidden = false; figPanel.hidden = true;
+    const tables = state.details?.tables || {};
+    const thead = $('#bench-thead'), tbody = $('#bench-tbody');
+
+    if (state.benchTab === 'main') {
+      const rows = tables['all_models_benchmark.csv'] || [];
+      thead.innerHTML = '<tr><th>Model</th><th>Macro F1 ↑</th><th>Balanced Acc ↑</th><th>High-Risk Recall ↑</th><th>MAOE ↓</th><th>Severe Jump ↓</th><th>Avg Cost ↓</th><th>Version</th></tr>';
+      const best = { Macro_F1: Math.max(...rows.map((r) => r.Macro_F1)), Balanced_Accuracy: Math.max(...rows.map((r) => r.Balanced_Accuracy)),
+        High_Risk_Recall: Math.max(...rows.map((r) => r.High_Risk_Recall)), MAOE: Math.min(...rows.map((r) => r.MAOE)),
+        Severe_Jumping_Error_Rate: Math.min(...rows.map((r) => r.Severe_Jumping_Error_Rate)), Avg_Asymmetric_Cost: Math.min(...rows.map((r) => r.Avg_Asymmetric_Cost)) };
+      const fc = (v, k) => `<td${Math.abs(v - best[k]) < 1e-6 ? ' class="best-cell"' : ''}>${Number(v).toFixed(4)}</td>`;
+      tbody.innerHTML = rows.map((r) => `<tr${r.model === 'M5_val_tuned' || r.model === 'M7' ? ' class="row-highlight"' : ''}>
+        <td><strong>${r.model.replaceAll('_', ' ')}</strong></td>${fc(r.Macro_F1, 'Macro_F1')}${fc(r.Balanced_Accuracy, 'Balanced_Accuracy')}
+        ${fc(r.High_Risk_Recall, 'High_Risk_Recall')}${fc(r.MAOE, 'MAOE')}${fc(r.Severe_Jumping_Error_Rate, 'Severe_Jumping_Error_Rate')}${fc(r.Avg_Asymmetric_Cost, 'Avg_Asymmetric_Cost')}
+        <td><span class="ver-tag ${r.result_version === 'pre_qc' ? 'pre' : ''}">${r.result_version} · ${r.feature_set}</span></td></tr>`).join('');
+    } else if (state.benchTab === 'loso') {
+      const rows = tables['loso_results.csv'] || [];
+      thead.innerHTML = '<tr><th>Station</th><th>Role</th><th>n</th><th>High-Risk n</th><th>Macro F1</th><th>High-Risk Recall</th><th>MAOE</th><th>Avg Cost</th></tr>';
+      tbody.innerHTML = rows.map((r) => `<tr${r.role === 'receptor' ? ' class="row-highlight"' : ''}>
+        <td><strong>${r.station_id.replaceAll('_', ' ')}</strong></td><td>${r.role}</td><td>${r.n_samples}</td><td>${r.n_high_risk}</td>
+        <td>${Number(r.Macro_F1).toFixed(4)}</td><td>${r.High_Risk_Recall != null ? Number(r.High_Risk_Recall).toFixed(4) : '—'}</td>
+        <td>${Number(r.MAOE).toFixed(4)}</td><td>${Number(r.Avg_Asymmetric_Cost).toFixed(4)}</td></tr>`).join('');
+    } else if (state.benchTab === 'seasonal') {
+      const rows = tables['seasonal_metrics.csv'] || [];
+      thead.innerHTML = '<tr><th>Model</th><th>Season (2026)</th><th>n</th><th>High-Risk n</th><th>Macro F1</th><th>High-Risk Recall</th><th>MAOE</th><th>Avg Cost</th></tr>';
+      tbody.innerHTML = rows.map((r) => `<tr>
+        <td><strong>${r.model}</strong></td><td>${r.season}</td><td>${r.n_samples}</td><td>${r.n_high_risk}</td>
+        <td>${Number(r.Macro_F1).toFixed(4)}</td><td>${Number(r.High_Risk_Recall).toFixed(4)}</td>
+        <td>${Number(r.MAOE).toFixed(4)}</td><td>${Number(r.Avg_Asymmetric_Cost).toFixed(4)}</td></tr>`).join('');
+    }
+  }
+
+  function exportCsv() {
+    const r = state.rpRows[state.rpIdx]; if (!r) return;
+    const ruleCol = { M5_val_tuned: 'pred_m5_tuned', M5_fixed: 'pred_m5_fixed', M6: 'pred_m6', M7: 'pred_m7' }[state.rpRule];
+    const begin = Date.parse(r.timestamp + '+08:00') - 72 * 3600000;
+    const fields = ['timestamp', 'valid_time', 'pm2_5', 'reg', ruleCol, 'cal_lo', 'cal_hi', 'y_true', 'target_pm25_3h'];
+    const slice = state.rpRows.slice(0, state.rpIdx + 1).filter((p) => Date.parse(p.timestamp + '+08:00') >= begin);
+    const csv = [fields.join(','), ...slice.map((p) => fields.map((k) => p[k] ?? '').join(','))].join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = `HazeGuard_${state.rpCity}_${r.timestamp.slice(0, 13).replaceAll(':', '-')}.csv`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // ------------------------------------------------------------------ 9. VIEW SWITCHING & EVENTS
+  function openMalaysiaDialog({ refresh = false } = {}) {
+    const dlg = $('#malaysia-dialog');
+    if (!dlg) return;
+    if (!dlg.open && typeof dlg.showModal === 'function') dlg.showModal();
+    renderMalaysiaView();
+    loadMalaysia({ force: refresh });
+  }
+
+  function switchView(view) {
+    state.view = view === 'replay' ? 'replay' : 'live';
+    $('#view-live').hidden = state.view !== 'live';
+    $('#view-replay').hidden = state.view !== 'replay';
+    $$('.mode-btn').forEach((b) => {
+      const act = b.dataset.view === state.view;
+      b.classList.toggle('active', act);
+      b.setAttribute('aria-selected', String(act));
+    });
+    if (state.view === 'live') requestAnimationFrame(() => state.leafletMap?.invalidateSize());
+    if (state.view === 'replay' && !state.rpRows.length) initReplayView({ jumpFeatured: true });
+  }
+
+  function wireEvents() {
+    $$('.mode-btn').forEach((b) => { b.onclick = () => switchView(b.dataset.view); });
+    $('#brand-home').onclick = (e) => { e.preventDefault(); switchView('live'); };
+
+    $('#btn-lang').onclick = () => {
+      state.lang = isZh() ? 'en' : 'zh';
+      try { localStorage.setItem('hg-redesign-lang', state.lang); } catch (_) {}
+      applyLang(); renderLiveView();
+      if ($('#malaysia-dialog')?.open) renderMalaysiaView();
+      if (state.view === 'replay' && state.rpRows.length) { renderNotableMoments(); renderReplayFrame(); }
+    };
+    $('#btn-theme').onclick = () => applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+    $('#btn-motion').onclick = () => applyMotion(!state.motion);
+    $('#btn-skip-veil').onclick = () => hideLoadingVeil(state.veilToken, { immediate: true });
+    $('#btn-refresh').onclick = () => { loadLive({ force: true, withVeil: true }); if ($('#malaysia-dialog')?.open) loadMalaysia({ force: true }); };
+    $('#btn-retry-live').onclick = () => loadLive({ force: true, withVeil: true });
+
+    $('#place-search').addEventListener('input', performSearch);
+    $('#place-search').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#search-results').hidden = true; if (e.key === 'Enter') $('#search-results').querySelector('button')?.click(); });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.search-wrap')) $('#search-results').hidden = true; });
+    $('#btn-locate').onclick = locateUser;
+    $('#btn-clear-geo').onclick = () => { state.userLoc = null; $('#geo-notice').hidden = true; paintLiveMap(); };
+
+    $('#live-departure').onchange = () => {
+      state.departureOffset = Number($('#live-departure').value);
+      state.cursor = state.departureOffset;
+      renderLiveView();
+    };
+    $('#btn-toggle-compare').onclick = () => { state.compareOpen = !state.compareOpen; renderCompare(); paintLiveMap(); };
+    $('#compare-dest').onchange = () => { state.compareDest = $('#compare-dest').value; renderCompare(); paintLiveMap(); };
+
+    $$('.region-card').forEach((b) => { b.onclick = () => selectPlace(b.dataset.area); });
+    $$('[data-map-jump]').forEach((b) => { b.onclick = () => selectPlace(b.dataset.mapJump); });
+    $('#btn-map-zin').onclick = () => state.leafletMap?.zoomIn();
+    $('#btn-map-zout').onclick = () => state.leafletMap?.zoomOut();
+    $('#btn-map-fit').onclick = () => fitLeafletBounds(true);
+    $$('[data-map-time]').forEach((b) => { b.onclick = () => { state.mapTimeMode = b.dataset.mapTime; paintLiveMap(); }; });
+    $$('.pill-tab').forEach((b) => { b.onclick = () => { state.persona = b.dataset.persona; renderHeroCard(); }; });
+
+    const dlg = $('#bounds-dialog');
+    $('#btn-open-bounds').onclick = () => dlg.showModal();
+    $('#btn-close-bounds').onclick = () => dlg.close();
+    dlg.onclick = (e) => { if (e.target === dlg) dlg.close(); };
+
+    const myDlg = $('#malaysia-dialog');
+    $('#btn-open-malaysia').onclick = () => openMalaysiaDialog();
+    $('#btn-open-malaysia-geo').onclick = () => openMalaysiaDialog();
+    $('#btn-close-malaysia').onclick = () => myDlg.close();
+    myDlg.onclick = (e) => { if (e.target === myDlg) myDlg.close(); };
+
+    $('#rp-city').onchange = () => initReplayView();
+    $('#rp-split').onchange = () => initReplayView();
+    $('#rp-rule').onchange = () => { state.rpRule = $('#rp-rule').value; renderNotableMoments(); renderReplayFrame(); };
+    $('#rp-date').onchange = () => {
+      const day = $('#rp-date').value;
+      const idx = state.rpRows.findIndex((r) => r.timestamp.startsWith(day));
+      if (idx >= 0) { state.rpIdx = idx; renderReplayFrame(); }
+    };
+    $('#rp-hour-select').onchange = () => { state.rpIdx = Number($('#rp-hour-select').value); renderReplayFrame(); };
+    $('#rp-prev').onclick = () => { if (state.rpIdx > 0) { state.rpIdx -= 1; renderReplayFrame(); } };
+    $('#rp-next').onclick = () => { if (state.rpIdx < state.rpRows.length - 1) { state.rpIdx += 1; renderReplayFrame(); } };
+    $('#rp-show-all-nodes').onchange = () => { state.rpShowAll = $('#rp-show-all-nodes').checked; renderReplayMap(); };
+    $('#rp-reveal-btn').onclick = () => { state.rpReveal = !state.rpReveal; renderReplayFrame(); };
+    $('#btn-export-csv').onclick = exportCsv;
+    $$('[data-bench-tab]').forEach((b) => { b.onclick = () => { state.benchTab = b.dataset.benchTab; renderBenchSection(); }; });
+
+    $('#rp-play').onclick = () => {
+      state.rpPlaying = !state.rpPlaying;
+      $('#rp-play').textContent = state.rpPlaying ? (isZh() ? '⏸ 暂停' : '⏸ Pause') : (isZh() ? '▶ 播放' : '▶ Play');
+      clearInterval(state.rpTimer);
+      if (state.rpPlaying) {
+        state.rpTimer = setInterval(() => {
+          if (state.rpIdx < state.rpRows.length - 1) { state.rpIdx += 1; renderReplayFrame(); }
+          else { state.rpPlaying = false; $('#rp-play').textContent = isZh() ? '▶ 播放' : '▶ Play'; clearInterval(state.rpTimer); }
+        }, 1200);
+      }
+    };
+
+    window.matchMedia('(max-width: 640px)').addEventListener?.('change', () => { if (state.live) renderLiveChart(); });
+  }
+
+  function boot() {
+    const q = new URLSearchParams(window.location.search);
+    let savedMotion = null;
+    try {
+      const sl = localStorage.getItem('hg-redesign-lang'); if (sl === 'zh' || sl === 'en') state.lang = sl;
+      const st = localStorage.getItem('hg-redesign-theme'); if (st === 'light' || st === 'dark') state.theme = st;
+      savedMotion = localStorage.getItem('hg-redesign-motion');
+    } catch (_) {}
+    if (q.get('lang') === 'en' || q.get('lang') === 'zh') state.lang = q.get('lang');
+    if (q.get('theme') === 'dark' || q.get('theme') === 'light') state.theme = q.get('theme');
+
+    applyTheme(state.theme); applyLang(); wireEvents();
+    applyMotion(savedMotion ? savedMotion === 'on' : !reducedMotion());
+    initLiveMap(); loadLive({ withVeil: true });
+    if (q.get('view') === 'replay') switchView('replay');
+    else if (q.get('view') === 'malaysia') openMalaysiaDialog();
+    setInterval(() => { if (!document.hidden && state.view === 'live') loadLive(); }, 5 * 60 * 1000);
+  }
+
+  boot();
+})();

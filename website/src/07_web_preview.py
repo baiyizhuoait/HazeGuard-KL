@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+from datetime import datetime, timezone
 from functools import lru_cache
 import importlib
 import json
@@ -14,7 +15,10 @@ import mimetypes
 from pathlib import Path
 import re
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import threading
+import urllib.parse
 from urllib.parse import parse_qs, urlparse
+import urllib.request
 
 import numpy as np
 import pandas as pd
@@ -165,16 +169,83 @@ NATIONAL_POINTS = [
     ("Sabah · Tawau",4.25,117.89)
 ]
 
+class LiveWind:
+    """Lightweight external 10m wind vectors for Greater KL streamlines, cached under assets/07/runtime."""
+
+    def __init__(self, cache_path: Path, nodes: list[dict]):
+        self.path = Path(cache_path)
+        self.nodes = [n for n in nodes if n.get("role") in ("receptor", "corridor")][:10]
+        self.lock = threading.Lock()
+        self.cache = None
+        self.last_attempt = None
+        try:
+            saved = json.loads(self.path.read_text(encoding="utf-8"))
+            if isinstance(saved, dict) and isinstance(saved.get("vectors"), list):
+                self.cache = saved
+        except (OSError, ValueError, TypeError):
+            pass
+
+    def fetch(self):
+        params = {
+            "latitude": ",".join(str(n["lat"]) for n in self.nodes),
+            "longitude": ",".join(str(n["lon"]) for n in self.nodes),
+            "current": "wind_speed_10m,wind_direction_10m",
+            "wind_speed_unit": "ms",
+            "timezone": "Asia/Kuala_Lumpur",
+        }
+        req = urllib.request.Request(
+            "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(params),
+            headers={"User-Agent": "HazeGuard-KL educational preview"},
+        )
+        with urllib.request.urlopen(req, timeout=10) as response:
+            payload = json.loads(response.read(1_000_000))
+        if not isinstance(payload, list):
+            payload = [payload]
+        vectors = []
+        for node, blk in zip(self.nodes, payload):
+            cur = blk.get("current", {}) if isinstance(blk, dict) else {}
+            vectors.append({
+                "id": node["id"],
+                "lat": node["lat"],
+                "lon": node["lon"],
+                "windSpeed": cur.get("wind_speed_10m"),
+                "windDirection": cur.get("wind_direction_10m"),
+            })
+        return vectors
+
+    def snapshot(self, force: bool = False):
+        now = datetime.now(timezone.utc)
+        due = not self.cache or (now - datetime.fromisoformat(self.cache["retrievedAt"])).total_seconds() >= 1800
+        cooldown = self.last_attempt is not None and (now - self.last_attempt).total_seconds() < 60
+        if (due or force) and not cooldown:
+            with self.lock:
+                now = datetime.now(timezone.utc)
+                if self.last_attempt is None or (now - self.last_attempt).total_seconds() >= 60:
+                    self.last_attempt = now
+                    try:
+                        vectors = self.fetch()
+                        saved = {"retrievedAt": now.isoformat(), "vectors": vectors}
+                        self.path.parent.mkdir(parents=True, exist_ok=True)
+                        tmp = self.path.with_suffix(".tmp")
+                        tmp.write_text(json.dumps(saved, allow_nan=False), encoding="utf-8")
+                        tmp.replace(self.path)
+                        self.cache = saved
+                    except Exception:
+                        pass
+        return self.cache or {"retrievedAt": None, "vectors": []}
+
+
 class Handler(SimpleHTTPRequestHandler):
     store = None
     startup_error = None
     live = None
+    wind = None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(WEB), **kwargs)
 
     def log_message(self, fmt, *args):
-        if args and str(args[0]).startswith("GET /api/"):
+        if args and str(args[0]).startswith(("GET /api/", "GET /tiles/", "GET /labels/")):
             return
         super().log_message(fmt, *args)
 
@@ -234,9 +305,11 @@ class Handler(SimpleHTTPRequestHandler):
         get = lambda key, default: q.get(key, [default])[0]
         if path.startswith("/api/"):
             if path == "/api/malaysia":
-                return self.json_response(self.national.snapshot())
+                return self.json_response(self.national.snapshot(force=get("refresh", "0") == "1"))
             if path == "/api/live":
                 return self.json_response(self.live.snapshot(force=get("refresh", "0") == "1"))
+            if path == "/api/live_wind":
+                return self.json_response(self.wind.snapshot(force=get("refresh", "0") == "1") if self.wind else {"retrievedAt": None, "vectors": []})
             if self.startup_error:
                 return self.json_response({"error": self.startup_error, "recovery": "Restore a matching local data/model release. No model is retrained."}, 503)
             try:
@@ -272,6 +345,7 @@ def main():
     Handler.national = importlib.import_module("07_live_air").LiveAir(
         ROOT / "assets/07/runtime/national_cams.json", national_nodes, LEVEL_THRESHOLDS, all_points=True)
     Handler.live = importlib.import_module("07_live_air").LiveAir(ROOT / "assets/07/runtime/latest_cams.json", NODES, LEVEL_THRESHOLDS)
+    Handler.wind = LiveWind(ROOT / "assets/07/runtime/latest_wind.json", NODES)
     print(f"HazeGuard-KL preview: http://{args.host}:{args.port}", flush=True)
     ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
 

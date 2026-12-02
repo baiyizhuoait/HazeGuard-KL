@@ -1,99 +1,599 @@
-<!doctype html>
-<html lang="zh-CN">
+<!DOCTYPE html>
+<html lang="zh-Hans" data-theme="light">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#eff3f3">
-  <meta name="description" content="HazeGuard-KL · 大吉隆坡空气风险历史回放与三小时预测。">
-  <title>HazeGuard-KL · 给下一次出发，多一点安心</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="vendor/leaflet.css">
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="air-v2.css">
-  <link rel="stylesheet" href="live-air.css">
-  <script defer src="vendor/leaflet.js"></script>
-  <script defer src="vendor/feather.min.js"></script>
-  <link rel="stylesheet" href="language.css"><script defer src="language.js"></script>
-  <script defer src="air-field.js"></script>
-  <script defer src="forecast-curve.js?v=dated-range"></script>
-  <script defer src="landmark.js?v=arrival-panorama"></script><script defer src="app.js?v=arrival-panorama"></script>
-  <script defer src="activities.js?v=shared-activities"></script>
-  <script defer src="live-air.js?v=arrival-panorama"></script>
-<link rel="stylesheet" href="forecast-curve.css?v=compact-reading"><link rel="stylesheet" href="vendor/maplibre.css"><link rel="stylesheet" href="picture-depth.css?v=arrival-panorama"><script defer src="national-air.js?v=state-coverage"></script></head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HazeGuard KL · 大吉隆坡空气风险与 3 小时短临预警</title>
+  <meta name="description" content="大吉隆坡 PM2.5 实时预报、地点搜索与定位、未来 3 小时与 24 小时出行窗口、全马概览及 HazeGuard-KL 模型验证回放。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2319363e'/%3E%3Cpath d='M7 13h12a3 3 0 1 0-3-3M7 18h16a3 3 0 1 1-3 3M7 23h9' fill='none' stroke='%23e2f1ef' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/vendor/leaflet.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
 <body data-risk="0">
-  <a class="skip-link" href="#place-card">跳到地点详情</a>
-  <section id="intro" class="intro" aria-label="城市飞入开场">
-    <canvas id="intro-air" aria-hidden="true"></canvas>
-    <div class="intro-top"><div class="language-group"><button type="button" class="language-switch" data-language-switch lang="en" aria-label="Switch to English">English</button><a class="brand light" href="#"><i data-feather="wind"></i><span>HazeGuard<span class="brand-kl">/ KL</span></span></a></div><button id="skip-intro" class="intro-skip">直接进入地图 <i data-feather="arrow-up-right"></i></button></div>
-    <div class="intro-copy"><span class="eyebrow">A LITTLE MORE ROOM TO BREATHE</span><h1 data-zh="给下一次出发，&#10;多一点安心。" data-en="A little more room&#10;to breathe.">给下一次出发，<br>多一点安心。</h1><p data-zh="从一座城市的呼吸，看见接下来三小时的空气变化。" data-en="Explore a city’s air, and a little of what comes next.">从一座城市的呼吸，看见接下来三小时的空气变化。</p><button id="enter-city" class="intro-cta">进入吉隆坡 <i data-feather="arrow-up-right"></i></button><span class="intro-context" data-zh="大吉隆坡 · 空气风险历史回放" data-en="Greater KL · Historical air risk replay">大吉隆坡 · 空气风险历史回放</span></div>
-    <button id="portal" class="portal" aria-label="播放地球飞入城市视频"><video id="portal-video" muted playsinline preload="metadata" poster="posters/KL_City.jpg"></video><span class="portal-caption"><span id="portal-city">01 / KUALA LUMPUR</span><i data-feather="maximize-2"></i></span></button>
-    <div class="intro-cities"><button data-intro-city="KL_City" class="active">01 <span>Kuala Lumpur</span></button><button data-intro-city="Port_Klang">02 <span>Port Klang</span></button><button data-intro-city="Sepang">03 <span>Sepang</span></button></div>
-    <div class="intro-foot"><span>THREE PLACES. ONE SHARED SKY.</span><span id="travel-status">选择一座城市，开始探索</span></div>
-  </section>
+  <!-- Subtle Air-Ribbon Backdrop (from original cover air-field motion) -->
+  <canvas id="fluid-bg" class="fluid-bg" aria-hidden="true"></canvas>
 
-  <div id="app" class="app-shell" inert><canvas id="ambient-air" aria-hidden="true"></canvas>
-    <header class="app-header"><div class="language-group"><button id="language" type="button" class="language-switch" data-language-switch lang="en" aria-label="Switch to English">English</button><a class="brand" href="#" id="home-brand"><i data-feather="wind"></i><span>HazeGuard<span class="brand-kl">/ KL</span></span></a></div><nav aria-label="主要导航"><button class="nav-item" data-page="latest" data-zh="最新预报" data-en="Latest air">最新预报</button><button class="nav-item active" data-page="explore" data-zh="历史实验" data-en="Replay">历史实验</button><button class="nav-item" data-page="about" data-zh="关于项目" data-en="About">关于项目</button></nav><div class="header-actions"><span class="archive-pill"><span></span><b data-zh="历史回放" data-en="Historical replay">历史回放</b></span><button id="motion" class="icon-button" title="关闭动效" aria-label="关闭动效" aria-pressed="true"><i data-feather="wind"></i></button><button id="intro-again" class="icon-button" title="城市开场" aria-label="城市开场"><i data-feather="aperture"></i></button></div></header>
-
-    <main id="latest-page" class="content-page latest-page page" hidden>
-      <div class="live-topline"><span class="live-source-label">OPEN-METEO / CAMS GLOBAL</span><span id="live-status" role="status" aria-live="polite">等待连接</span></div>
-      <div class="page-intro"><span class="eyebrow">A LITTLE CARE FOR THE HOURS AHEAD.</span><h1 data-zh="下一次出发，从此刻的空气开始。" data-en="Your next outing starts with the air.">下一次出发，从此刻的空气开始。</h1><p data-zh="查看当地未来数小时的区域空气预报。" data-en="Explore the regional forecast for the hours ahead.">查看当地未来数小时的区域空气预报。</p></div>
-      <div id="live-warning" class="live-warning" role="status" hidden></div>
-      <section class="live-controls glass"><label><span data-zh="计划什么时候出发？" data-en="When are you heading out?">计划什么时候出发？</span><select id="live-departure" aria-label="比较出发时段"><option value="0" data-zh="当前小时" data-en="Current hour">当前小时</option><option value="3" data-zh="三小时后" data-en="In 3 hours">三小时后</option><option value="6" data-zh="六小时后" data-en="In 6 hours">六小时后</option><option value="12" data-zh="十二小时后" data-en="In 12 hours">十二小时后</option><option value="18" data-zh="十八小时后" data-en="In 18 hours">十八小时后</option></select></label><span id="live-time"></span><button id="live-refresh" class="text-button"><i data-feather="refresh-cw"></i><span data-zh="检查更新" data-en="Check for updates">检查更新</span></button></section>
-      <a class="places-return" href="places.html#places" data-zh="← 选择其他地点" data-en="← All places">← 选择其他地点</a>
-      <figure id="city-flight" hidden>
-        <div id="city-panorama" class="tour-stage" hidden></div>
-        <img id="city-flight-photo" alt="" hidden>
-        <figcaption><span id="city-flight-caption"></span><span class="tour-links"><button class="orbit-link" id="city-tower-orbit" type="button" data-zh="建筑环绕" data-en="3D orbit" hidden>建筑环绕</button><a id="city-panorama-source" target="_blank" rel="noopener" hidden></a><button id="city-flight-start" type="button" hidden></button></span></figcaption>
-      </figure>
-      <div id="live-regions" class="live-regions"><div class="live-empty" data-zh="正在连接最新预报…" data-en="Connecting to the latest forecast…">正在连接最新预报…</div></div>
-      <div id="live-curve" class="air-curve"></div>
-      <section class="live-care glass"><div><span class="eyebrow">CARE, BEFORE YOU GO.</span><h2 data-zh="让安排，多一份余地。" data-en="Leave a little room in your plans.">让安排，多一份余地。</h2><p data-zh="选择关注人群，查看当前所选区域与时段的项目活动提示。" data-en="Choose who you are planning for to see project guidance for the selected region and time.">选择关注人群，查看当前所选区域与时段的项目活动提示。</p><div class="live-audiences"><button data-live-care="daily" class="active" data-zh="我的日常" data-en="Everyday plans">我的日常</button><button data-live-care="outdoor" data-zh="运动安排" data-en="Exercise plans">运动安排</button><button data-live-care="family" data-zh="和孩子一起" data-en="With children">和孩子一起</button><button data-live-care="elders" data-zh="和长辈一起" data-en="With older adults">和长辈一起</button></div></div><div class="live-care-result"><span id="live-care-place"></span><div class="activity-options" hidden></div><p id="live-care-copy"></p><p id="outing-window"></p><small data-zh="项目活动提示 · 请结合个人情况与官方信息安排" data-en="Project guidance · consider personal needs and official information">项目活动提示 · 请结合个人情况与官方信息安排</small></div></section>
-      <details id="national-air"><summary data-zh="马来西亚全境 · 区域空气概览" data-en="Malaysia · regional air overview">马来西亚全境 · 区域空气概览</summary><p data-zh="按州和联邦直辖区着色，取该区可用代表地点的小时 PM2.5 预报均值；灰色表示缺测。小组模型覆盖吉隆坡、巴生港和雪邦三个受体。" data-en="Each state or territory is shaded by the mean available CAMS hourly PM2.5 forecast at its representative locations. Grey means missing. The team model covers Kuala Lumpur, Port Klang and Sepang."></p><p id="national-status" role="status"></p><div class="national-maps"><div id="national-west"></div><div id="national-east"></div></div><div id="national-legend"></div><small><a href="https://github.com/dosm-malaysia/data-open/blob/main/datasets/geodata/administrative_1_state.geojson" target="_blank" rel="noopener">DOSM</a> · Open-Meteo / CAMS · <a href="https://eqms.doe.gov.my/APIMS/main/" target="_blank" rel="noopener" data-zh="环境局站点实测指数 ↗" data-en="DOE station air index ↗"></a></small></details><section class="live-provenance"><div><span class="eyebrow">CLEAR ABOUT THE SOURCE.</span><h2 data-zh="新鲜的信息，清楚的边界。" data-en="Fresh information. Clear boundaries.">新鲜的信息，清楚的边界。</h2><p id="live-provenance"></p></div><div><p data-zh="这里的当前小时与未来数值均为外部 CAMS 区域模式产品，约 45 km 原生尺度，并非地面实测，也不是小组 M5／M6／M7 的实时输出。项目 L0–L3 沿用 15／35／55 µg/m³ 阈值，不等同于马来西亚官方 API。" data-en="Current-hour and future values here are external CAMS regional model products (~45 km native scale), not ground measurements or live output from our M5/M6/M7 models. Project L0–L3 uses 15/35/55 µg/m³ thresholds and is not Malaysia’s official API.">这里的当前小时与未来数值均为外部 CAMS 区域模式产品，约 45 km 原生尺度，并非地面实测，也不是小组 M5／M6／M7 的实时输出。项目 L0–L3 沿用 15／35／55 µg/m³ 阈值，不等同于马来西亚官方 API。</p><a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noopener" data-zh="数据来源：Open-Meteo / CAMS ↗" data-en="Data source: Open-Meteo / CAMS ↗">数据来源：Open-Meteo / CAMS ↗</a></div></section>
-    </main>
-    <main id="explore-page" class="explore-page page active">
-      <span class="wind-key" data-zh="↑ 发布时刻 · 10 米风吹向" data-en="↑ Issue-time 10 m wind · downwind">↑ 发布时刻 · 10 米风吹向</span><div id="map" aria-label="大吉隆坡空气风险地图"></div>
-      <section class="search-area"><div class="search-box glass"><i data-feather="search"></i><input id="place-search" type="search" placeholder="想了解哪里的空气？" autocomplete="off" aria-label="搜索支持的地点"><button id="locate" title="定位我" aria-label="定位我"><i data-feather="navigation"></i></button></div><div id="search-results" class="search-results glass" hidden></div><div class="city-pills"><button data-city="KL_City" class="active">Kuala Lumpur</button><button data-city="Port_Klang">Port Klang</button><button data-city="Sepang">Sepang</button><button data-city="XMUM">XMUM</button></div></section>
-      <div class="map-mode glass" role="group" aria-label="地图数据显示方式"><button data-mode="current" class="active" data-zh="所选时刻" data-en="At issue time">所选时刻</button><button data-mode="forecast" data-zh="三小时预测" data-en="In 3 hours">三小时预测</button></div>
-      <div id="map-notice" class="map-notice glass" hidden></div>
-      <div class="map-caption"><span class="eyebrow" data-zh="空气在变，关怀始终在" data-en="AIR CHANGES. CARE STAYS.">空气在变，关怀始终在</span><div><i data-feather="wind"></i><span data-zh="空气流动视觉示意 · 非扩散模拟" data-en="Atmospheric motion · not a dispersion model">空气流动视觉示意 · 非扩散模拟</span></div><span data-zh="CAMS 区域数据 · 非街道级实测" data-en="CAMS regional data · not street-level measurements">CAMS 区域数据 · 非街道级实测</span></div>
-      <a class="journal-link glass" href="#city-journal" data-zh="探索城市与历史片段 ↓" data-en="Explore cities & replay moments ↓">探索城市与历史片段 ↓</a>
-      <div class="map-tools glass"><button id="zoom-in" aria-label="地图放大"><i data-feather="plus"></i></button><button id="zoom-out" aria-label="地图缩小"><i data-feather="minus"></i></button><button id="recenter" aria-label="查看三个受体区域"><i data-feather="crosshair"></i></button></div>
-      <div class="map-legend glass"><span class="legend-title" id="legend-title">所选时刻空气等级</span><span><b class="risk-dot r0"></b>L0</span><span><b class="risk-dot r1"></b>L1</span><span><b class="risk-dot r2"></b>L2</span><span><b class="risk-dot r3"></b>L3</span></div>
-
-      <aside id="place-card" class="place-card glass" tabindex="-1" aria-label="地点与空气详情">
-        <div class="card-top"><span class="eyebrow">YOUR CITY, A LITTLE CLEARER.</span><button id="compare-toggle" class="icon-button" title="比较两地" aria-label="比较两地"><i data-feather="columns"></i></button></div>
-        <div class="place-heading"><div><h1 id="city-name">Kuala Lumpur</h1><p id="city-subtitle">城市中心 · 区域数据</p></div><span class="place-code" id="place-code">KUL</span></div>
-        <div id="risk-notice" class="risk-notice" hidden><i data-feather="bell"></i><span id="risk-notice-text"></span><button id="dismiss-notice" aria-label="关闭本次弹出提醒"><i data-feather="x"></i></button></div>
-        <div class="reading-head"><span data-zh="所选时刻 PM2.5" data-en="PM2.5 at issue time">所选时刻 PM2.5</span><span id="current-level" class="level-pill">—</span></div>
-        <div class="main-reading"><span id="current-pm">—</span><span>µg/m³</span></div>
-        <div id="campus-reference" hidden><img src="posters/XMUM.jpg" alt="XMUM"><span data-zh="厦大马校 · 空气数据参考雪邦区域" data-en="XMUM · air data from the Sepang region">厦大马校 · 空气数据参考雪邦区域</span><b id="campus-reading" hidden></b><button type="button" id="return-campus" data-zh="查看校园参考数据" data-en="View campus reference">查看校园参考数据</button></div>
-        <p id="change-summary" class="change-summary"></p><div class="forecast-row"><div><span class="small-label" data-zh="三小时后" data-en="IN THREE HOURS">三小时后</span><div id="forecast-level" class="forecast-level">—</div></div><div class="forecast-value"><b id="forecast-pm">—</b><span>µg/m³</span></div><span id="trend" class="trend"></span></div>
-        <div id="archive-curve" class="air-curve"></div>
-        <section class="timeline glass" aria-label="历史回放时间控制"><div class="timeline-top"><div class="timeline-date"><i data-feather="calendar"></i><input id="replay-date" type="date" aria-label="选择历史日期"><input id="replay-hour" type="time" step="3600" aria-label="选择马来西亚当地小时"></div><span class="timezone">MYT · UTC+8</span><span id="time-relationship">—</span><button id="settings-toggle" class="icon-button" title="高级设置" aria-label="高级设置"><i data-feather="sliders"></i></button></div><div class="timeline-track"><button id="step-back" class="icon-button" aria-label="前一个可用小时"><i data-feather="skip-back"></i></button><button id="play" class="play-button" aria-label="播放历史回放"><i data-feather="play"></i></button><input id="time-slider" type="range" min="0" max="1" value="0" aria-label="所选日期的可用小时"><button id="step-forward" class="icon-button" aria-label="下一个可用小时"><i data-feather="skip-forward"></i></button></div><div class="timeline-bottom"><span id="timeline-start">—</span><span id="gap-note"></span><span id="timeline-end">—</span></div><div id="advanced-settings" class="advanced-settings" hidden><label><span data-zh="数据时段" data-en="Period">数据时段</span><select id="split"><option value="test">Test · 2026</option><option value="val">Validation · 2025–26</option></select></label><label><span data-zh="预测规则" data-en="Decision rule">预测规则</span><select id="rule"><option value="M5_val_tuned">M5 · validation-tuned (default)</option><option value="M5_fixed">M5 · fixed cut points</option><option value="M6">M6 · most probable level</option><option value="M7">M7 · cost-sensitive thresholds</option></select></label><button id="export-csv" class="text-button">CSV <i data-feather="download"></i></button><label class="network-label"><input id="network-context" type="checkbox"><span data-zh="显示 26 节点背景" data-en="Show 26-node context">显示 26 节点背景</span></label></div></section>
-        <section class="care-section"><div class="care-title"><i data-feather="heart"></i><h2 data-zh="为你的日常，多想一步" data-en="A LITTLE CARE FOR YOUR DAY">为你的日常，多想一步</h2></div><div class="audience-tabs"><button data-audience="daily" class="active" data-zh="日常出行" data-en="Everyday">日常出行</button><button data-audience="outdoor" data-zh="户外运动" data-en="Outdoors">户外运动</button><button data-audience="school" data-zh="学校与活动" data-en="School & events">学校与活动</button><button data-audience="family" data-zh="亲子出行" data-en="With children">亲子出行</button><button data-audience="elders" data-zh="照顾长者" data-en="Older adults">照顾长者</button></div><img id="replay-activity-art" hidden alt=""><p id="care-copy">正在读取已有活动建议…</p><span class="care-foot" data-zh="项目活动提示 · 结合个人情况与官方信息安排" data-en="Project guidance · consider individual needs and official information">项目活动提示 · 结合个人情况与官方信息安排</span></section>
-        <section id="comparison" class="comparison" hidden><div class="section-label" data-zh="目的地区域" data-en="DESTINATION REGION">目的地区域</div><select id="destination" aria-label="目的地区域"><option value="KL_City">Kuala Lumpur</option><option value="Port_Klang" selected>Port Klang</option><option value="Sepang">Sepang</option><option value="XMUM">XMUM</option></select><p id="comparison-copy"></p><span class="small-label" data-zh="两地使用同一历史时刻" data-en="Both places use the same historical issue time">两地使用同一历史时刻</span></section>
-        <details id="prediction-details"><summary><span data-zh="了解这次预测" data-en="About this prediction">了解这次预测</span><i data-feather="chevron-down"></i></summary><div class="prediction-body"><p id="interval-copy"></p><p id="probability-copy"></p><p id="node-scale"></p></div></details>
-        <details id="actual-details"><summary><span data-zh="查看实际结果（历史回放）" data-en="Reveal outcome (historical replay)">查看实际结果（历史回放）</span><i data-feather="chevron-down"></i></summary><p id="actual-copy" class="prediction-body"></p></details>
-        <div class="card-footer"><i data-feather="clock"></i><span id="valid-time">—</span></div>
-      </aside>
-
-      
-    </main>
-
-    <section id="city-journal" class="city-journal" aria-label="城市探索与历史片段">
-      <div class="journal-heading"><div><span class="eyebrow">A SHARED SKY / THREE PERSPECTIVES</span><h2 data-zh="所选区域的空气记录" data-en="Your selected region">所选区域的空气记录</h2></div><span id="journal-time"></span></div>
-      <div id="city-glance" class="city-glance"></div>
-      <div class="moments-heading"><div><span class="eyebrow">TAKE A CLOSER LOOK</span><h2 data-zh="值得留意的时刻" data-en="Moments worth a closer look">值得留意的时刻</h2></div><p data-zh="从本区域已有记录中选取 · 点击回到发布时刻，不提前揭示实际结果。" data-en="Selected from this region’s saved records. Jump to the issue time; outcomes stay concealed.">从本区域已有记录中选取 · 点击回到发布时刻，不提前揭示实际结果。</p></div>
-      <div id="replay-moments" class="replay-moments"></div>
-      
-    </section>
-    
-
-    <main id="about-page" class="content-page page" hidden><div class="page-intro"><span class="eyebrow">THREE PLACES. ONE SHARED SKY.</span><h1 data-zh="关心空气，也关心你的一天。" data-en="For the air we share. For the day ahead.">关心空气，也关心你的一天。</h1><p data-zh="HazeGuard-KL 是 AIT201 小组项目，用现有机器学习结果探索大吉隆坡三小时后的空气风险。" data-en="An AIT201 group project exploring three-hour air-risk forecasts for Greater Kuala Lumpur using saved machine-learning results.">HazeGuard-KL 是 AIT201 小组项目，用现有机器学习结果探索大吉隆坡三小时后的空气风险。</p></div><div class="city-stories" id="city-stories"></div><section class="about-note"><i data-feather="compass"></i><div><h2 data-zh="知道边界，才能安心使用。" data-en="Clarity starts with knowing the limits.">知道边界，才能安心使用。</h2><p data-zh="本网站是历史数据回放。CAMS 提供区域模式估计，三个受体支持预测，另外 23 个节点用于背景展示。项目 L0–L3 等级不等同于马来西亚官方 API；定位精度不代表模型具有街道级精度。" data-en="This is a historical replay of CAMS regional model estimates. Forecasts cover three receptors; 23 other nodes provide context. Project levels L0–L3 are not Malaysia’s official API. Device location accuracy does not imply street-level model accuracy.">本网站是历史数据回放。CAMS 提供区域模式估计，三个受体支持预测，另外 23 个节点用于背景展示。项目 L0–L3 等级不等同于马来西亚官方 API；定位精度不代表模型具有街道级精度。</p><p id="version-note"></p><p data-zh="定位由你主动开启，仅在当前浏览器中标记位置，不上传定位信息。你始终可以手动选择区域。" data-en="Location is requested only when you choose it, marked in this browser and not uploaded. Manual region selection is always available.">定位由你主动开启，仅在当前浏览器中标记位置，不上传定位信息。你始终可以手动选择区域。</p></div></section><section class="about-note"><i data-feather="info"></i><div><h2 data-zh="来源与署名" data-en="Sources & attribution">来源与署名</h2><p>CAMS / Open-Meteo · © OpenStreetMap contributors · Tiles © Esri / Esri, HERE, Garmin · Google Earth（视频内完整署名保留）</p><p>Leaflet · Feather icons · AIT201 / HazeGuard-KL / Member 7</p><a href="https://github.com/baiyizhuoait/HazeGuard-KL" target="_blank" rel="noopener">GitHub <i data-feather="arrow-up-right"></i></a></div></section></main>
-    <footer class="app-footer"><span>HAZEGUARD-KL <b>·</b> AIT201</span><span data-zh="为每一次出发，多留一份关怀。" data-en="A little more care, wherever you go.">为每一次出发，多留一份关怀。</span><button id="version-button" class="text-button">Historical / v1 <i data-feather="info"></i></button></footer>
+  <!-- Brief Non-Blocking Loading / Refresh Veil -->
+  <div id="loading-veil" class="loading-veil" role="status" aria-live="polite" hidden>
+    <canvas id="loading-air" class="loading-air" aria-hidden="true"></canvas>
+    <div class="loading-card glass-panel">
+      <div class="loading-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h15a3 3 0 1 1-3 3"/><path d="M3 16h9"/>
+          </svg>
+        </span>
+        <span>HazeGuard / KL</span>
+      </div>
+      <p id="loading-label" class="loading-label" data-i18n="loadingLabel">正在读取大吉隆坡实时空气与风场…</p>
+      <button id="btn-skip-veil" class="btn-outline-sm" type="button" data-i18n="skipVeil">立即进入</button>
+    </div>
   </div>
-  <div id="toast" role="status" aria-live="polite" hidden></div>
-  <div id="loading-screen" class="loading-screen"><i data-feather="wind"></i><span>正在读取历史空气数据…</span></div>
-  <div id="fatal" class="fatal" role="alert" hidden></div>
+
+  <a class="skip-link" href="#main-content" data-i18n="skip">跳到主要内容</a>
+
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-wrap">
+        <a href="#live" class="brand" id="brand-home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h15a3 3 0 1 1-3 3"/><path d="M3 16h9"/>
+            </svg>
+          </span>
+          <span class="brand-text">HazeGuard <span class="brand-sub">/ KL</span></span>
+        </a>
+        <span id="live-status-pill" class="status-pill" role="status" aria-live="polite">
+          <span class="status-dot"></span>
+          <span id="status-text">正在读取…</span>
+        </span>
+      </div>
+
+      <nav class="mode-switch" role="tablist" aria-label="主要视图">
+        <button id="nav-live" class="mode-btn active" role="tab" aria-selected="true" data-view="live" data-i18n="navLive">实时空气</button>
+        <button id="nav-replay" class="mode-btn" role="tab" aria-selected="false" data-view="replay" data-i18n="navReplay">模型验证</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button id="btn-motion" class="touch-icon-btn motion-btn" type="button" aria-pressed="true" title="背景粒子动效" aria-label="切换背景粒子动效">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M2 12c2.5-4 5.5-4 8 0s5.5 4 8 0 4-3 4-3"/><path d="M2 17c2.5-3 5.5-3 8 0s5.5 3 8 0"/>
+          </svg>
+        </button>
+        <button id="btn-refresh" class="touch-icon-btn" type="button" title="检查更新" aria-label="检查更新">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
+          </svg>
+        </button>
+        <button id="btn-theme" class="touch-icon-btn" type="button" title="切换浅色 / 深色" aria-label="切换浅色 / 深色">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+        <button id="btn-lang" class="touch-pill-btn" type="button" aria-label="Switch language">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container">
+
+    <!-- ==================== VIEW 1: LIVE AIR ==================== -->
+    <section id="view-live" class="view-section active" aria-labelledby="live-view-heading">
+      <h1 id="live-view-heading" class="sr-only">大吉隆坡实时空气质量与三小时预报</h1>
+
+      <!-- Offline / Cached Notice -->
+      <div id="live-notice-banner" class="notice-banner glass-panel" hidden>
+        <div class="notice-banner-body">
+          <strong id="notice-title">提示</strong>
+          <span id="notice-desc"></span>
+        </div>
+        <div class="notice-banner-actions">
+          <button id="btn-retry-live" class="btn-solid-sm" type="button" data-i18n="retry">重试</button>
+          <a class="btn-link" href="https://eqms.doe.gov.my/APIMS/main" target="_blank" rel="noopener" data-i18n="officialShort">APIMS 官网 ↗</a>
+        </div>
+      </div>
+
+      <!-- Search + GPS Locate + Departure Time Row -->
+      <section class="toolbar-strip glass-panel" aria-label="搜索地点与出发时间">
+        <div class="search-wrap">
+          <div class="search-field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="place-search" type="search" autocomplete="off" placeholder="搜索地点：吉隆坡、Batu Muda、Shah Alam、雪邦、布城…" aria-label="搜索支持的地点">
+            <button id="btn-locate" class="locate-btn" type="button" title="定位我" aria-label="定位我">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+              <span data-i18n="locateLabel">定位</span>
+            </button>
+          </div>
+          <div id="search-results" class="search-dropdown glass-panel" hidden></div>
+        </div>
+
+        <div class="departure-wrap">
+          <label for="live-departure" data-i18n="departureLabel">计划出发</label>
+          <select id="live-departure" aria-label="选择计划出发时段">
+            <option value="0" data-i18n="dep0">当前小时 (Now)</option>
+            <option value="3" data-i18n="dep3">3 小时后 (+3h)</option>
+            <option value="6" data-i18n="dep6">6 小时后 (+6h)</option>
+            <option value="12" data-i18n="dep12">12 小时后 (+12h)</option>
+            <option value="18" data-i18n="dep18">18 小时后 (+18h)</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- Geo Notice when user searches unsupported / uses GPS -->
+      <div id="geo-notice" class="geo-notice glass-panel" hidden>
+        <span id="geo-notice-text"></span>
+        <div class="geo-notice-actions">
+          <button id="btn-open-malaysia-geo" class="btn-outline-sm" type="button" data-i18n="openMalaysiaRef" hidden>查看全马参考 ↗</button>
+          <button id="btn-clear-geo" class="btn-outline-sm" type="button" data-i18n="clearPin">清除定位标记</button>
+        </div>
+      </div>
+
+      <!-- 3-Region Touch Selector Cards -->
+      <section class="region-strip" role="tablist" aria-label="选择监测区域">
+        <button class="region-card glass-panel active" role="tab" aria-selected="true" data-area="KL_City">
+          <div class="rc-top">
+            <div>
+              <span class="rc-name" data-area-name="KL_City">吉隆坡</span>
+              <span class="rc-sub" data-area-sub="KL_City">市区 · 关联 Shah Alam / PJ</span>
+            </div>
+            <span class="rc-badge" id="rc-badge-KL_City" data-level="0">—</span>
+          </div>
+          <div class="rc-bottom">
+            <div class="rc-now"><b id="rc-pm-KL_City">—</b><span>µg/m³</span></div>
+            <div class="rc-next" id="rc-next-KL_City">+3h —</div>
+          </div>
+        </button>
+
+        <button class="region-card glass-panel" role="tab" aria-selected="false" data-area="Port_Klang">
+          <div class="rc-top">
+            <div>
+              <span class="rc-name" data-area-name="Port_Klang">巴生港</span>
+              <span class="rc-sub" data-area-sub="Port_Klang">港口海岸 · 独立格点</span>
+            </div>
+            <span class="rc-badge" id="rc-badge-Port_Klang" data-level="0">—</span>
+          </div>
+          <div class="rc-bottom">
+            <div class="rc-now"><b id="rc-pm-Port_Klang">—</b><span>µg/m³</span></div>
+            <div class="rc-next" id="rc-next-Port_Klang">+3h —</div>
+          </div>
+        </button>
+
+        <button class="region-card glass-panel" role="tab" aria-selected="false" data-area="Sepang">
+          <div class="rc-top">
+            <div>
+              <span class="rc-name" data-area-name="Sepang">雪邦</span>
+              <span class="rc-sub" data-area-sub="Sepang">南部 · 关联 Putrajaya / Banting</span>
+            </div>
+            <span class="rc-badge" id="rc-badge-Sepang" data-level="0">—</span>
+          </div>
+          <div class="rc-bottom">
+            <div class="rc-now"><b id="rc-pm-Sepang">—</b><span>µg/m³</span></div>
+            <div class="rc-next" id="rc-next-Sepang">+3h —</div>
+          </div>
+        </button>
+      </section>
+
+      <!-- MAIN COCKPIT: Mobile puts Hero Verdict FIRST, Desktop shows Verdict (Left) + Map (Right) -->
+      <div class="cockpit-grid">
+
+        <!-- Hero Verdict & Planning Card (First on mobile!) -->
+        <article class="glass-panel hero-card" id="hero-card">
+          <div class="hero-header">
+            <div class="hero-kicker">
+              <span id="hero-area-label">吉隆坡 · 当前 PM2.5</span>
+              <button id="btn-open-bounds" class="info-btn" type="button" aria-haspopup="dialog">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+                <span data-i18n="boundsChip">口径说明</span>
+              </button>
+            </div>
+            <span class="hero-stamp" id="hero-stamp">—</span>
+          </div>
+
+          <div class="hero-reading-row">
+            <div class="hero-number-group">
+              <span class="hero-number" id="hero-pm">—</span>
+              <span class="hero-unit">µg/m³</span>
+            </div>
+            <span class="hero-level-pill" id="hero-level-pill" data-level="0">—</span>
+          </div>
+
+          <!-- Clean Segmented Scale Gauge -->
+          <div class="gauge-wrap" aria-hidden="true">
+            <div class="gauge-track">
+              <span class="g-seg g0"></span>
+              <span class="g-seg g1"></span>
+              <span class="g-seg g2"></span>
+              <span class="g-seg g3"></span>
+              <div class="gauge-pin" id="gauge-pin"></div>
+            </div>
+            <div class="gauge-ticks">
+              <span>0</span><span>15 <i>L1</i></span><span>35 <i>L2</i></span><span>55+ <i>L3</i></span>
+            </div>
+          </div>
+
+          <div class="verdict-box" id="verdict-box" data-level="0">
+            <p class="verdict-text" id="hero-advice">—</p>
+          </div>
+
+          <!-- +3h Forecast Outlook -->
+          <div class="horizon-strip">
+            <div>
+              <span class="horizon-label" id="horizon-label">3 小时后预测</span>
+              <div class="horizon-val-row">
+                <strong id="horizon-pm">—</strong>
+                <span class="horizon-unit">µg/m³</span>
+                <span class="horizon-level" id="horizon-level" data-level="0">—</span>
+              </div>
+            </div>
+            <span class="horizon-delta" id="horizon-delta">—</span>
+          </div>
+
+          <!-- Two-Region Destination Comparison (Restored!) -->
+          <div class="compare-box">
+            <div class="compare-head">
+              <span data-i18n="compareTitle">跨区出行对比</span>
+              <button id="btn-toggle-compare" class="btn-outline-sm" type="button" aria-expanded="false" data-i18n="compareBtn">对比目的地</button>
+            </div>
+            <div id="compare-panel" class="compare-body" hidden>
+              <div class="compare-controls">
+                <label for="compare-dest" data-i18n="destLabel">目的地</label>
+                <select id="compare-dest">
+                  <option value="Port_Klang">巴生港 Port Klang</option>
+                  <option value="Sepang">雪邦 Sepang</option>
+                  <option value="KL_City">吉隆坡 KL City</option>
+                </select>
+              </div>
+              <p id="compare-copy" class="compare-copy">—</p>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- Best / Peak 3h Outing Windows -->
+          <div class="window-grid">
+            <div class="window-tile" id="win-best-tile" data-kind="best" data-good="true">
+              <div class="wt-head"><span class="wt-dot best"></span><span id="win-best-k">最适合外出</span></div>
+              <div class="wt-time" id="win-best-t">—</div>
+              <div class="wt-meta" id="win-best-v">—</div>
+            </div>
+            <div class="window-tile" id="win-worst-tile" data-kind="worst" data-good="false">
+              <div class="wt-head"><span class="wt-dot worst"></span><span id="win-worst-k">峰值需避开</span></div>
+              <div class="wt-time" id="win-worst-t">—</div>
+              <div class="wt-meta" id="win-worst-v">—</div>
+            </div>
+          </div>
+
+          <!-- Audience Tabs (44px touch targets) -->
+          <div class="audience-block">
+            <div class="pill-tabs" role="tablist" aria-label="分人群建议" id="persona-tabs">
+              <button class="pill-tab active" role="tab" aria-selected="true" data-persona="general">一般成人</button>
+              <button class="pill-tab" role="tab" aria-selected="false" data-persona="sensitive">老幼孕</button>
+              <button class="pill-tab" role="tab" aria-selected="false" data-persona="condition">哮喘·心肺</button>
+              <button class="pill-tab" role="tab" aria-selected="false" data-persona="outdoor">户外工作</button>
+            </div>
+            <div class="persona-panel">
+              <p class="persona-main" id="persona-advice">—</p>
+              <p class="persona-shift" id="persona-next">—</p>
+              <p class="persona-why" id="persona-why">—</p>
+            </div>
+          </div>
+        </article>
+
+        <!-- Interactive Greater KL Map Card (Clean non-overlapping top/bottom controls!) -->
+        <article class="glass-panel map-cockpit-card" id="live-map-card">
+          <div class="map-header-bar">
+            <div class="map-time-group" role="group" aria-label="地图时刻模式">
+              <button type="button" class="seg-btn active" data-map-time="now" data-i18n="mapNow">出发时刻</button>
+              <button type="button" class="seg-btn" data-map-time="plus3" data-i18n="mapPlus3">+3h 预测</button>
+              <button type="button" class="seg-btn" data-map-time="scrub" data-i18n="mapScrub">随曲线</button>
+            </div>
+            <div class="map-tool-group">
+              <button type="button" id="btn-map-zin" class="map-ctrl-btn" title="放大" aria-label="放大地图">+</button>
+              <button type="button" id="btn-map-zout" class="map-ctrl-btn" title="缩小" aria-label="缩小地图">−</button>
+              <button type="button" id="btn-map-fit" class="map-ctrl-btn wide" data-i18n="mapFit">总览三区</button>
+            </div>
+          </div>
+
+          <div class="map-viewport">
+            <div id="live-leaflet-map" class="live-map-canvas" aria-label="大吉隆坡实时空气与风场地图"></div>
+            <canvas id="live-wind-canvas" class="wind-stream-canvas" aria-hidden="true"></canvas>
+            <div id="live-svg-fallback" class="map-svg-fallback" hidden></div>
+          </div>
+
+          <div class="map-footer-bar">
+            <div class="map-quick-cities">
+              <button type="button" class="qcity-btn active" data-map-jump="KL_City">KL</button>
+              <button type="button" class="qcity-btn" data-map-jump="Port_Klang">Port Klang</button>
+              <button type="button" class="qcity-btn" data-map-jump="Sepang">Sepang</button>
+            </div>
+            <div class="map-meta-right">
+              <span id="map-wind-text">10m 轻风示意</span>
+              <span class="map-clock-tag" id="map-time-readout">—</span>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- Full-Width 24-Hour Interactive Trajectory -->
+      <article class="glass-panel chart-card">
+        <div class="chart-top">
+          <div>
+            <h2 data-i18n="curveTitle">未来 24 小时 PM2.5 走势</h2>
+            <p class="chart-caption" data-i18n="curveHint">拖动下方滑块或划过曲线查看逐小时读数，绿色阴影带标出最佳 3h 窗口</p>
+          </div>
+          <div class="kpi-row">
+            <div class="kpi-pill">
+              <span class="kpi-k" data-i18n="kpiPeak">24h 峰值</span>
+              <strong id="kpi-peak">—</strong>
+              <small id="kpi-peak-at">—</small>
+            </div>
+            <div class="kpi-pill">
+              <span class="kpi-k" data-i18n="kpiMean">24h 均值</span>
+              <strong id="kpi-mean">—</strong>
+              <small>µg/m³</small>
+            </div>
+            <div class="kpi-pill">
+              <span class="kpi-k" data-i18n="kpiOver">≥35 高危</span>
+              <strong id="kpi-over">—</strong>
+              <small id="kpi-over-unit">/ 25h</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="scrub-readout">
+          <span class="sr-time" id="ro-when">现在</span>
+          <span class="sr-val"><b id="ro-v">—</b> <small>µg/m³</small></span>
+          <span class="sr-lvl" id="ro-lv" data-level="0">—</span>
+          <span class="sr-delta" id="ro-delta"></span>
+        </div>
+
+        <div class="svg-stage">
+          <div id="live-chart-host" class="chart-host"></div>
+          <div id="live-chart-tip" class="chart-tooltip" hidden></div>
+        </div>
+        <p id="curve-live-aria" class="sr-only" aria-live="polite"></p>
+
+        <div class="scrubber-wrap" id="scrub-wrap">
+          <input id="live-scrubber" class="scrubber-input" type="range" min="0" max="24" step="1" value="0" aria-label="逐小时查看未来 24 小时">
+          <div class="scrubber-ticks" aria-hidden="true">
+            <span id="tick-0">现在</span><span id="tick-6">+6h</span><span id="tick-12">+12h</span><span id="tick-18">+18h</span><span id="tick-24">+24h</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Compact Trust & Boundaries Strip -->
+      <section class="trust-strip" aria-label="数据口径与模型准确度">
+        <div class="trust-item glass-panel">
+          <span class="trust-k" data-i18n="trustGridK">空间尺度与来源</span>
+          <strong class="trust-v" id="trust-grid-v">—</strong>
+          <p class="trust-p" id="trust-grid-p">—</p>
+          <button id="btn-open-malaysia" class="trust-action-link" type="button" data-i18n="openMalaysiaTrust">查看全马 19 站点 CAMS 参考 ↗</button>
+        </div>
+        <div class="trust-item glass-panel">
+          <span class="trust-k" data-i18n="trustApiK">与马来西亚官方 API 差异</span>
+          <strong class="trust-v" data-i18n="trustApiV">实时逐小时 vs 24h 均值</strong>
+          <p class="trust-p" data-i18n-html="trustApiP">
+            本页按当前小时 PM2.5（15/35/55）定档；环境局 <a href="https://eqms.doe.gov.my/APIMS/main" target="_blank" rel="noopener">APIMS ↗</a> 采用 6 项污染物 24h 滑动均值最差值，两者口径不同。
+          </p>
+        </div>
+        <div class="trust-item glass-panel">
+          <span class="trust-k" data-i18n="trustModelK">本项目 M5 模型测试基准</span>
+          <strong class="trust-v" id="trust-model-v">—</strong>
+          <p class="trust-p" id="trust-model-p">—</p>
+        </div>
+      </section>
+    </section>
+
+    <!-- ==================== VIEW 2: MODEL REPLAY & DIAGNOSTICS ==================== -->
+    <section id="view-replay" class="view-section" hidden aria-labelledby="replay-view-heading">
+      <div class="page-head">
+        <div>
+          <h1 id="replay-view-heading" data-i18n="replayTitle">历史回放与机器学习模型验证</h1>
+          <p data-i18n="replaySub">回溯 2025–2026 验证与测试集上的 3 小时预测、90% 自适应校准区间、26 节点上风向传输与全模型评估。</p>
+        </div>
+        <div class="replay-top-actions">
+          <button type="button" class="btn-outline" id="btn-export-csv" data-i18n="exportCsv">导出 72h CSV ↗</button>
+        </div>
+      </div>
+
+      <!-- Full Replay Controls (Date, Hour, Station, Split, Rule, Play) -->
+      <div class="glass-panel control-bar">
+        <div class="ctrl-group">
+          <label for="rp-city" data-i18n="ctrlCity">目标站点</label>
+          <select id="rp-city">
+            <option value="KL_City">KL City · 吉隆坡</option>
+            <option value="Port_Klang">Port Klang · 巴生港</option>
+            <option value="Sepang">Sepang · 雪邦</option>
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label for="rp-split" data-i18n="ctrlSplit">数据集</label>
+          <select id="rp-split">
+            <option value="test">Test · 2026</option>
+            <option value="val">Validation · 2025–26</option>
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label for="rp-rule" data-i18n="ctrlRule">决策规则</label>
+          <select id="rp-rule">
+            <option value="M5_val_tuned">M5 · 验证集调优切点 (默认)</option>
+            <option value="M5_fixed">M5 · 固定阈值 (15/35/55)</option>
+            <option value="M6">M6 · 有序随机森林</option>
+            <option value="M7">M7 · 代价敏感阈值 (高召回)</option>
+          </select>
+        </div>
+        <div class="ctrl-group ctrl-datetime">
+          <label for="rp-date" data-i18n="ctrlDate">日期 &amp; 时刻 (MYT)</label>
+          <div class="date-hour-row">
+            <input id="rp-date" type="date" aria-label="选择历史日期">
+            <select id="rp-hour-select" aria-label="选择小时"></select>
+          </div>
+        </div>
+        <div class="ctrl-group ctrl-nav">
+          <label data-i18n="ctrlStep">逐小时回放</label>
+          <div class="time-nav-row">
+            <button id="rp-prev" class="step-btn" type="button" aria-label="上一小时" data-i18n="rpPrev">◀ 上一小时</button>
+            <button id="rp-play" class="step-btn play" type="button" aria-label="播放回放" data-i18n="rpPlay">▶ 播放</button>
+            <button id="rp-next" class="step-btn" type="button" aria-label="下一小时" data-i18n="rpNext">下一小时 ▶</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Curated Notable Moments (Restored!) -->
+      <div class="moments-strip" id="rp-moments-strip"></div>
+
+      <!-- Main Replay Grid: Chart + 26-Node Transport Map -->
+      <div class="replay-grid">
+        <article class="glass-panel replay-chart-card">
+          <div class="rp-summary-row">
+            <div class="rp-metric">
+              <span class="rp-k" id="rp-issue-lbl">发布时刻 PM2.5</span>
+              <div class="rp-v"><strong id="rp-now-pm">—</strong> <small>µg/m³</small> <span class="mini-pill" id="rp-now-lv" data-level="0">—</span></div>
+            </div>
+            <div class="rp-arrow">→ +3h</div>
+            <div class="rp-metric">
+              <span class="rp-k" id="rp-valid-lbl">M5 预测浓度 &amp; 规则等级</span>
+              <div class="rp-v"><strong id="rp-pred-pm">—</strong> <small>µg/m³</small> <span class="mini-pill" id="rp-pred-lv" data-level="0">—</span></div>
+            </div>
+            <div class="rp-metric">
+              <span class="rp-k" data-i18n="rpIntervalLbl">90% 自适应区间</span>
+              <div class="rp-v rp-interval" id="rp-interval-range">—</div>
+            </div>
+          </div>
+
+          <div id="rp-chart-host" class="rp-chart-host"></div>
+
+          <div class="prob-section">
+            <div class="prob-head">
+              <span data-i18n="rpProbTitle">M6 有序概率分布 (L0 / L1 / L2 / L3)</span>
+              <span class="prob-note" id="rp-prob-text">—</span>
+            </div>
+            <div class="prob-bar" id="rp-prob-bar">
+              <span class="pb0" style="width:25%"></span>
+              <span class="pb1" style="width:25%"></span>
+              <span class="pb2" style="width:25%"></span>
+              <span class="pb3" style="width:25%"></span>
+            </div>
+          </div>
+
+          <div class="outcome-bar">
+            <button id="rp-reveal-btn" class="btn-outline" type="button" aria-pressed="false" data-i18n="rpRevealBtn">揭示 +3h 实际 CAMS 结果</button>
+            <div id="rp-outcome-box" class="outcome-box" hidden>
+              <span id="rp-outcome-text">—</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="glass-panel replay-map-card">
+          <div class="card-header">
+            <div>
+              <h2 data-i18n="rpMapTitle">26 节点跨境传输态势图</h2>
+              <p class="card-sub" id="rp-map-sub">苏门答腊 / 加里曼丹火点源区 → 半岛走廊 → 巴生谷受体</p>
+            </div>
+            <label class="toggle-inline">
+              <input type="checkbox" id="rp-show-all-nodes" checked>
+              <span data-i18n="rpShowAllNodes">显示 23 个上风向节点</span>
+            </label>
+          </div>
+          <div id="rp-map-host" class="vector-map-host"></div>
+          <div class="map-legend-row">
+            <span><i class="dot-leg l0"></i>L0 &lt;15</span>
+            <span><i class="dot-leg l1"></i>L1 15–35</span>
+            <span><i class="dot-leg l2"></i>L2 35–55</span>
+            <span><i class="dot-leg l3"></i>L3 ≥55</span>
+            <span class="wind-leg">↗ 10m 风吹向</span>
+          </div>
+          <p class="map-hover-info" id="rp-map-hover" data-i18n="rpMapHint">点击或悬停节点查看实况浓度与风速；点击 3 个 KL 受体可切换站点。</p>
+        </article>
+      </div>
+
+      <!-- Benchmark / LOSO / Seasonal / Diagnostic Figures Tabs -->
+      <article class="glass-panel benchmark-card">
+        <div class="card-header">
+          <div>
+            <h2 data-i18n="benchTitle">模型评估、泛化验证与诊断图表</h2>
+            <p class="card-sub" data-i18n="benchSub">统一由 src/utils_metrics.py 评估的冻结测试集基准、26 节点 LOSO 与季风分层结果。</p>
+          </div>
+          <div class="subtab-row" role="tablist" aria-label="评估表切换">
+            <button type="button" class="subtab-btn active" data-bench-tab="main" data-i18n="tabBench">M1–M8 主表</button>
+            <button type="button" class="subtab-btn" data-bench-tab="loso" data-i18n="tabLoso">26 节点 LOSO</button>
+            <button type="button" class="subtab-btn" data-bench-tab="seasonal" data-i18n="tabSeasonal">季风分季节</button>
+            <button type="button" class="subtab-btn" data-bench-tab="figures" data-i18n="tabFigures">诊断图表</button>
+          </div>
+        </div>
+        <div id="bench-table-panel" class="table-wrap">
+          <table class="bench-table" id="bench-table">
+            <thead id="bench-thead"></thead>
+            <tbody id="bench-tbody"></tbody>
+          </table>
+        </div>
+        <div id="bench-figures-panel" class="figures-grid" hidden></div>
+      </article>
+    </section>
+
+  </main>
+
+  <!-- Bounds & Methodology Dialog -->
+  <dialog id="bounds-dialog" class="modal-dialog glass-panel" aria-labelledby="bounds-title">
+    <div class="modal-inner">
+      <div class="modal-head">
+        <h2 id="bounds-title" data-i18n="boundsModalTitle">数据来源、网格尺度与边界说明</h2>
+        <button id="btn-close-bounds" class="touch-icon-btn" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body" id="bounds-modal-body"></div>
+      <div class="modal-foot">
+        <a class="btn-link" href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noopener">Open-Meteo CAMS ↗</a>
+        <a class="btn-link" href="https://eqms.doe.gov.my/APIMS/main" target="_blank" rel="noopener">Malaysia DOE APIMS ↗</a>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Malaysia Regional Overview Modal (On-Demand Reference Outside Greater KL Model Scope) -->
+  <dialog id="malaysia-dialog" class="modal-dialog modal-wide glass-panel" aria-labelledby="malaysia-view-heading">
+    <div class="modal-inner">
+      <div class="modal-head">
+        <div>
+          <h2 id="malaysia-view-heading" data-i18n="myTitle">马来西亚全境 · 区域空气概览</h2>
+          <p class="modal-sub" id="my-subtitle" data-i18n="mySub">按州及联邦直辖区着色（取该区 CAMS 19 个代表点位当前小时均值）；小组 3 小时短临模型仅覆盖大吉隆坡三区。</p>
+        </div>
+        <div class="modal-head-right">
+          <span class="my-status-badge" id="my-status">—</span>
+          <button id="btn-close-malaysia" class="touch-icon-btn" type="button" aria-label="关闭">✕</button>
+        </div>
+      </div>
+
+      <div class="my-maps-grid">
+        <article class="my-map-card modal-subcard">
+          <h3 data-i18n="myWest">马来半岛 (Peninsular Malaysia)</h3>
+          <div id="my-west-svg" class="my-svg-host"></div>
+        </article>
+        <article class="my-map-card modal-subcard">
+          <h3 data-i18n="myEast">东马 (Sabah · Sarawak · Labuan)</h3>
+          <div id="my-east-svg" class="my-svg-host"></div>
+        </article>
+      </div>
+
+      <div class="my-list-card modal-subcard">
+        <div class="card-header">
+          <h3 data-i18n="myListTitle">全马 19 个代表点位实时 CAMS 读数</h3>
+          <a class="btn-link" href="https://eqms.doe.gov.my/APIMS/main" target="_blank" rel="noopener" data-i18n="officialShort">APIMS 官网 ↗</a>
+        </div>
+        <div id="my-points-grid" class="my-points-grid"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <footer class="site-footer">
+    <span>HazeGuard-KL · AIT201 Applied Machine Learning</span>
+    <span id="footer-data-note">CAMS Regional Mode (~45 km) &amp; Frozen Model Artifacts</span>
+  </footer>
+
+  <script src="/vendor/leaflet.js"></script>
+  <script src="geo-and-fallback.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

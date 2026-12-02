@@ -1,20 +1,17 @@
-# HazeGuard-KL · 沉浸式前端（7 号交付）
+# HazeGuard-KL · 独立 Web 前端 (`website/`)
 
-这是一个**独立于 Streamlit 看板**的静态前端，由一个 Python 标准库的静态服务器驱动。
-它不训练模型、不改实验数据，只读冻结产物。
+这是一个**独立于 Streamlit 看板**的静态前端，由 Python 标准库服务端 `src/07_web_preview.py` 驱动。
+它不训练模型、不改实验数据，只读冻结产物与实时外部 CAMS 预报。
 
 ## 怎么跑
 
 ```bash
 cd website
 python src/07_web_preview.py --port 8765
-# 打开 http://127.0.0.1:8765        -> 沉浸式版（7 号）
-# 打开 http://127.0.0.1:8765/simple/ -> 公众简化版（1 号）
+# 打开 http://127.0.0.1:8765        -> 正式版前端（实时空气 + 交互地图 + 模型验证 + 按需全马参考）
 ```
 
-两个页面共存，共用一个服务端：`/` 是沉浸式回放，`/simple/` 只回答"现在怎么样、今天怎么安排"。
-简化版是三个静态文件（`assets/07/experience/simple/`），零依赖、不新增接口，
-只读 `/api/live` 与 `/api/bootstrap`；格点距离、24 小时窗口、模型区间覆盖率都在浏览器里现算。
+前端主页面位于 `assets/07/experience/`（`index.html`、`styles.css`、`app.js`、`geo-and-fallback.js`，依赖本地 `tiles/`、`labels/` 与 `vendor/leaflet.*`）。
 
 依赖只有三个：`numpy`、`pandas`、`pyarrow`（见 `requirements.txt`）。
 仓库锁定的 `pandas 3.0.3 / numpy 2.4.6` 实测可跑；`Dockerfile` 里用的是 7 号当时的
@@ -54,6 +51,7 @@ assets/07/releases/<sha>/          -> app.py, data/, models/, figures/, ui_relea
 | `/api/snapshot?time=&mode=&rule=` | 某一小时的 26 格点快照（实况或预报） |
 | `/api/details` | 主表、LOSO、分季度表与图清单 |
 | `/api/live` | Open-Meteo / CAMS 的**外部**实时预报（非本项目模型产物） |
+| `/api/live_wind` | Open-Meteo 10 m 实况风速与风向（供交互地图轻风流线使用） |
 | `/api/malaysia` | 全国 19 个代表点的外部实时视图 |
 
 `/api/live` 与 `/api/malaysia` 会访问外网；取不到时降级为 `cached` / `unavailable`，

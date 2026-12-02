@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>大吉隆坡空气 · 现在</title>
 <meta name="description" content="看大吉隆坡三个区域此刻的 PM2.5、未来 24 小时走势、今天该怎么安排，以及这份预报的来处与误差。数据来自 Open-Meteo / CAMS 区域模式。">
-<link rel="stylesheet" href="simple.css">
+<link rel="stylesheet" href="simple.css?v=20261202b">
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="skip">跳到内容</a>
@@ -77,7 +77,14 @@
   <section class="card" aria-labelledby="curve-heading">
     <div class="card-head">
       <h2 id="curve-heading">未来 24 小时</h2>
-      <span class="muted" id="curve-hint">点曲线看某一小时</span>
+      <span class="muted" id="curve-hint">拖滑块，或直接在曲线上划</span>
+    </div>
+
+    <div class="readout" id="readout">
+      <span class="ro-when" id="ro-when">现在</span>
+      <span class="ro-v"><b id="ro-v">—</b><i>µg/m³</i></span>
+      <span class="ro-lv" id="ro-lv">—</span>
+      <span class="ro-delta" id="ro-delta"></span>
     </div>
 
     <div class="curve-wrap">
@@ -85,6 +92,17 @@
       <div id="curve-tip" class="curve-tip" hidden></div>
     </div>
     <p id="curve-live" class="sr-only" aria-live="polite"></p>
+
+    <div class="scrub" id="scrub-wrap">
+      <div class="scrub-band" id="scrub-band">
+        <input id="scrub" type="range" min="0" max="24" step="1" value="0"
+               aria-label="按小时查看未来 24 小时">
+        <div class="scrub-track" aria-hidden="true"><i class="scrub-fill"></i><b class="scrub-knob"></b></div>
+      </div>
+      <div class="scrub-scale" aria-hidden="true">
+        <span id="scrub-0">现在</span><span id="scrub-6">+6 小时</span><span id="scrub-12">+12 小时</span><span id="scrub-18">+18 小时</span><span id="scrub-24">+24 小时</span>
+      </div>
+    </div>
 
     <div class="curve-meta">
       <div class="stat">
@@ -201,6 +219,6 @@
   <span data-i18n-html="footB">数据：<a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noopener">Open-Meteo / CAMS</a> · 地图与历史来自项目冻结产物</span>
 </footer>
 
-<script src="simple.js"></script>
+<script src="simple.js?v=20261202b"></script>
 </body>
 </html>

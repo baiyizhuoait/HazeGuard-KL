@@ -72,7 +72,16 @@
       next: '3 小时后',
       stamp: (t) => `发布时刻 ${t}（马来西亚时间）· CAMS 区域模式，约 45 km 网格`,
       curve: '未来 24 小时',
-      curveHint: '点曲线看某一小时',
+      curveHint: '拖滑块，或直接在曲线上划',
+      nowLabelShort: '现在',
+      deltaUp: (d) => `比现在高 ${d}`,
+      deltaDown: (d) => `比现在低 ${d}`,
+      deltaFlat: '与现在接近',
+      scrubNow: '现在',
+      scrub6: '+6 小时',
+      scrub12: '+12 小时',
+      scrub18: '+18 小时',
+      scrub24: '+24 小时',
       compare: '三个区域',
       then: (v, lv) => `3 小时后 ${v} · L${lv}`,
       up: (d) => `↑ 比现在高 ${d}`,
@@ -132,7 +141,16 @@
       next: 'In 3 hours',
       stamp: (t) => `Issued ${t} (Malaysia time) · CAMS regional model, ~45 km grid`,
       curve: 'Next 24 hours',
-      curveHint: 'Tap the line for one hour',
+      curveHint: 'Drag the slider, or swipe the line',
+      nowLabelShort: 'Now',
+      deltaUp: (d) => `${d} above now`,
+      deltaDown: (d) => `${d} below now`,
+      deltaFlat: 'Close to now',
+      scrubNow: 'now',
+      scrub6: '+6 h',
+      scrub12: '+12 h',
+      scrub18: '+18 h',
+      scrub24: '+24 h',
       compare: 'Three areas',
       then: (v, lv) => `in 3 h ${v} · L${lv}`,
       up: (d) => `↑ ${d} above now`,
@@ -185,7 +203,7 @@
   };
 
   const $ = (sel) => document.querySelector(sel);
-  const state = { live: null, boot: null, area: 'KL_City', lang: 'zh', persona: 'general', cursor: null, geom: null, pts: [] };
+  const state = { live: null, boot: null, area: 'KL_City', lang: 'zh', persona: 'general', cursor: 0, pinned: false, pinnedIndex: 0, geom: null, pts: [] };
 
   const t = () => TEXT[state.lang];
   const areaName = (id) => (AREAS.find((a) => a.id === id) || AREAS[0])[state.lang];
@@ -303,6 +321,11 @@
     document.querySelector('#ledger-heading').textContent = t().ledgerTitle;
     document.querySelector('#trust-hint').textContent = t().trustHint;
     $('#next-when').textContent = t().next;
+    [['#scrub-0', 'scrubNow'], ['#scrub-6', 'scrub6'], ['#scrub-12', 'scrub12'],
+     ['#scrub-18', 'scrub18'], ['#scrub-24', 'scrub24']].forEach(([sel, key]) => {
+      const el = $(sel);
+      if (el) el.textContent = t()[key];
+    });
     $('#k-peak').textContent = t().peak;
     $('#k-mean').textContent = t().mean24;
     $('#k-over').textContent = t().over35;
@@ -491,7 +514,9 @@
     const th = thresholds();
     const pts = seriesOf(r);
     state.pts = pts;
-    state.cursor = null;
+    state.cursor = 0;
+    state.pinned = false;
+    state.pinnedIndex = 0;
     $('#curve-tip').hidden = true;
     $('#curve-live').textContent = '';
 
@@ -500,8 +525,10 @@
       $('#stat-peak').textContent = t().missing;
       $('#stat-mean').textContent = t().missing;
       $('#stat-over').textContent = t().missing;
+      $('#scrub').disabled = true;
       return;
     }
+    $('#scrub').disabled = false;
 
     // 窄屏用更小的 viewBox：同样的显示宽度下，刻度与标注的绝对字号更大，不用放大镜
     const narrow = window.matchMedia('(max-width: 560px)').matches;
@@ -536,7 +563,7 @@
 
     host.innerHTML = `
       <svg class="plot" viewBox="0 0 ${W} ${H}" role="img" tabindex="0"
-           aria-label="${t().curve}，${state.lang === 'zh' ? '方向键可逐小时查看' : 'use arrow keys to step through hours'}">
+           aria-label="${t().curve}，${state.lang === 'zh' ? '左右方向键逐小时查看' : 'use arrow keys to step through hours'}">
         ${winBand}
         ${bands}
         <path class="area" d="${area}"></path>
@@ -552,78 +579,157 @@
 
     renderStats(pts, th);
     renderWindows(pts, th);
-    wireCrosshair(host.querySelector('svg'));
+    wireChart(host.querySelector('svg'));
   }
 
-  // 十字准星：鼠标/触摸拖动、左右方向键都能用，读数同时播报给读屏
-  function wireCrosshair(svg) {
-    if (!svg) return;
-    const tip = $('#curve-tip');
-    const cross = svg.querySelector('.cross');
-    const line = cross.querySelector('.cross-line');
-    const dot = cross.querySelector('.cross-dot');
+  // 选中某一小时：曲线十字线 + 上方读数 + 滑块三者联动
+  function paintSelection(i, { tip = false } = {}) {
+    const pts = state.pts;
+    const geom = state.geom;
+    if (!pts.length || !geom) return;
+    const idx = Math.max(0, Math.min(pts.length - 1, i));
+    state.cursor = idx;
+    const p = pts[idx];
+    const { x, y, W, H } = geom;
+    const px = x(idx), py = y(p.v);
+    const lv = levelOf(p.v, thresholds()) ?? 0;
+    const clock = fmtClock(p.t.toISOString());
+    const date = dayLabel(p.t);
+    const isNow = idx === 0;
 
-    const place = (idx) => {
-      const { x, y, W, H } = state.geom;
-      const pts = state.pts;
-      if (!pts.length) return;
-      const i = Math.max(0, Math.min(pts.length - 1, idx));
-      state.cursor = i;
-      const p = pts[i];
-      const px = x(i), py = y(p.v);
-      // SVG 元素没有 hidden 这个布尔属性，必须显式增删 attribute
+    const svg = $('#curve svg');
+    const cross = svg && svg.querySelector('.cross');
+    if (cross) {
       cross.removeAttribute('hidden');
-      line.setAttribute('x1', px); line.setAttribute('x2', px);
-      dot.setAttribute('cx', px); dot.setAttribute('cy', py);
+      cross.querySelector('.cross-line').setAttribute('x1', px);
+      cross.querySelector('.cross-line').setAttribute('x2', px);
+      cross.querySelector('.cross-dot').setAttribute('cx', px);
+      cross.querySelector('.cross-dot').setAttribute('cy', py);
+    }
 
-      const lv = levelOf(p.v, thresholds()) ?? 0;
-      const clock = fmtClock(p.t.toISOString());
-      const date = dayLabel(p.t);
-      tip.hidden = false;
-      tip.dataset.level = String(lv);
-      tip.innerHTML = `<span class="tip-time">${t().tipTitle(date, clock)}</span>
+    // 顶部读数：不靠气泡也能读到具体数值
+    $('#ro-when').textContent = isNow ? t().nowLabelShort : `${date} ${clock}`;
+    $('#ro-v').textContent = fmtPm(p.v);
+    const lvEl = $('#ro-lv');
+    lvEl.dataset.level = String(lv);
+    lvEl.textContent = `L${lv} · ${LEVEL[state.lang][lv]}`;
+    const delta = p.v - pts[0].v;
+    const roDelta = $('#ro-delta');
+    if (isNow) {
+      roDelta.textContent = '';
+    } else if (Math.abs(delta) < 0.5) {
+      roDelta.textContent = t().deltaFlat;
+    } else {
+      roDelta.textContent = delta > 0 ? t().deltaUp(Math.abs(delta).toFixed(1)) : t().deltaDown(Math.abs(delta).toFixed(1));
+      roDelta.dataset.dir = delta > 0 ? 'up' : 'down';
+    }
+    roDelta.dataset.show = isNow ? '0' : '1';
+
+    const scrub = $('#scrub');
+    const wrap = $('#scrub-wrap');
+    if (scrub) {
+      if (Number(scrub.value) !== idx) scrub.value = String(idx);
+      scrub.setAttribute('aria-valuetext', t().tipAria(date, clock, fmtPm(p.v), lv));
+    }
+    if (wrap) {
+      // 滑轨起止与绘图区对齐：padl/padr 来自 viewBox 的左右留白
+      const padL = (x(0) / W) * 100;
+      const padR = (x(pts.length - 1) / W) * 100;
+      const ratio = idx / Math.max(1, pts.length - 1);
+      wrap.style.setProperty('--padl', `${padL}%`);
+      wrap.style.setProperty('--padr', `${padR}%`);
+      wrap.style.setProperty('--fill', `${(padR - padL) * ratio}%`);
+    }
+
+    const tipEl = $('#curve-tip');
+    if (tip) {
+      tipEl.hidden = false;
+      tipEl.dataset.level = String(lv);
+      tipEl.innerHTML = `<span class="tip-time">${t().tipTitle(date, clock)}</span>
         <span class="tip-value">${fmtPm(p.v)}<i>µg/m³</i></span>
         <span class="tip-level">${t().tipLevel(lv)}</span>`;
-      // 贴边时把气泡往里推，避免溢出卡片
       const ratio = px / W;
-      tip.dataset.edge = ratio < 0.18 ? 'left' : ratio > 0.82 ? 'right' : 'mid';
-      tip.style.left = `${(px / W) * 100}%`;
-      tip.style.top = `${(py / H) * 100}%`;
-      $('#curve-live').textContent = t().tipAria(date, clock, fmtPm(p.v), lv);
-    };
+      tipEl.dataset.edge = ratio < 0.18 ? 'left' : ratio > 0.82 ? 'right' : 'mid';
+      tipEl.style.left = `${(px / W) * 100}%`;
+      tipEl.style.top = `${(py / H) * 100}%`;
+    } else {
+      tipEl.hidden = true;
+    }
+    $('#curve-live').textContent = t().tipAria(date, clock, fmtPm(p.v), lv);
+  }
 
-    const clear = () => {
-      cross.setAttribute('hidden', '');
-      tip.hidden = true;
-      state.cursor = null;
-    };
+  function wireChart(svg) {
+    if (!svg) return;
+    const scrub = $('#scrub');
+    const n = state.pts.length;
+    scrub.max = String(n - 1);
+    scrub.value = '0';
 
     const fromX = (clientX) => {
       const rect = svg.getBoundingClientRect();
-      const { W, L, R, n } = state.geom;
+      const { W, L, R } = state.geom;
       const vx = ((clientX - rect.left) / rect.width) * W;
       return Math.round(((vx - L) / (W - L - R)) * (n - 1));
     };
+    const pin = (idx) => { state.pinned = true; state.pinnedIndex = idx; };
 
     svg.addEventListener('pointermove', (ev) => {
       if (ev.pointerType === 'touch' && ev.buttons === 0) return;
-      place(fromX(ev.clientX));
+      paintSelection(fromX(ev.clientX), { tip: true });
     });
-    svg.addEventListener('pointerdown', (ev) => place(fromX(ev.clientX)));
-    svg.addEventListener('pointerleave', () => { if (!svg.dataset.pinned) clear(); });
+    svg.addEventListener('pointerdown', (ev) => {
+      const idx = fromX(ev.clientX);
+      pin(idx);
+      paintSelection(idx, { tip: true });
+      if (svg.setPointerCapture) { try { svg.setPointerCapture(ev.pointerId); } catch (_) { /* 忽略 */ } }
+    });
+    svg.addEventListener('pointerleave', () => {
+      paintSelection(state.pinned ? state.pinnedIndex : 0, { tip: false });
+    });
 
     svg.addEventListener('keydown', (ev) => {
-      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight' && ev.key !== 'Home' && ev.key !== 'End' && ev.key !== 'Escape') return;
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape'].includes(ev.key)) return;
       ev.preventDefault();
-      if (ev.key === 'Escape') return clear();
-      if (ev.key === 'Home') return place(0);
-      if (ev.key === 'End') return place(state.pts.length - 1);
-      const base = state.cursor == null ? state.pts.length - 1 : state.cursor;
-      place(base + (ev.key === 'ArrowRight' ? 1 : -1));
+      if (ev.key === 'Escape') { pin(0); return paintSelection(0, { tip: false }); }
+      const next = ev.key === 'Home' ? 0
+        : ev.key === 'End' ? n - 1
+        : (state.cursor ?? 0) + (ev.key === 'ArrowRight' ? 1 : -1);
+      pin(next);
+      paintSelection(next, { tip: false });
     });
 
-    svg.addEventListener('focus', () => { if (state.cursor == null) place(0); });
-    svg.addEventListener('blur', clear);
+    // 用赋值而不是 addEventListener：renderCurve 会重跑，避免同一个滑块堆多层监听
+    scrub.oninput = () => {
+      const idx = Number(scrub.value);
+      pin(idx);
+      paintSelection(idx, { tip: false });
+    };
+
+    // 原生 range 的指针映射按整条宽度算，跟绘图区的左右留白对不上；
+    // 所以指针交给容器自己算，原生 input 只保留键盘与读屏语义。
+    const band = $('#scrub-band');
+    const scrubIndex = (clientX) => {
+      const rect = band.getBoundingClientRect();
+      const { W, L, R } = state.geom;
+      const padL = L / W, padR = (W - R) / W;
+      const rel = (clientX - rect.left) / rect.width;
+      const ratio = (rel - padL) / (padR - padL);
+      return Math.round(Math.max(0, Math.min(1, ratio)) * (n - 1));
+    };
+    band.onpointerdown = (ev) => {
+      const idx = scrubIndex(ev.clientX);
+      pin(idx);
+      paintSelection(idx, { tip: false });
+      try { band.setPointerCapture(ev.pointerId); } catch (_) { /* 忽略 */ }
+    };
+    band.onpointermove = (ev) => {
+      if (!ev.buttons) return;
+      const idx = scrubIndex(ev.clientX);
+      pin(idx);
+      paintSelection(idx, { tip: false });
+    };
+
+    paintSelection(0, { tip: false });
   }
 
   // ---------------------------------------------------------------- persona

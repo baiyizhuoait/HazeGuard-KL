@@ -308,3 +308,57 @@ details.note[open] summary::after { content: "–"; }
   .chips, .tab, #lang, .more { display: none; }
   .card { break-inside: avoid; }
 }
+
+/* ---------------------------------------------------------- hour readout */
+.readout {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px;
+  margin: 12px 0 4px; padding: 9px 12px; border-radius: 10px; background: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.ro-when { font-size: 12.5px; color: var(--muted); min-width: 92px; }
+.ro-v { font-size: 26px; font-weight: 600; line-height: 1.15; letter-spacing: -.01em; }
+.ro-v i { font-style: normal; font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+.ro-lv { font-size: 13px; font-weight: 600; }
+.ro-lv[data-level="0"] { color: var(--l0); }
+.ro-lv[data-level="1"] { color: var(--l1); }
+.ro-lv[data-level="2"] { color: var(--l2); }
+.ro-lv[data-level="3"] { color: var(--l3); }
+.ro-delta { font-size: 12.5px; color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; }
+.ro-delta[data-show="0"] { display: none; }
+.ro-delta[data-dir="up"] { color: var(--l2); }
+.ro-delta[data-dir="down"] { color: var(--l0); }
+
+/* --------------------------------------------------------------- scrubber */
+/* 自绘滑轨 + 透明原生 range：位置统一由 --p 驱动，避免原生轨道与滑块错位 */
+.scrub { margin: 12px 0 0; }
+.scrub-band { position: relative; height: 22px; cursor: pointer; touch-action: pan-y; }
+.scrub input[type="range"] {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
+  opacity: 0; pointer-events: none; z-index: 2;
+}
+/* 轨道左右按曲线的绘图区起止（--padl/--padr 由脚本按 viewBox 算出），滑块与折线点对得上 */
+.scrub-track {
+  position: absolute; left: var(--padl, 0%); right: calc(100% - var(--padr, 100%));
+  top: 50%; height: 4px; transform: translateY(-50%);
+  background: var(--line); border-radius: 999px;
+}
+.scrub-fill {
+  position: absolute; left: 0; top: 0; bottom: 0; width: var(--fill, 0%);
+  background: var(--ink); border-radius: 999px;
+}
+.scrub-knob {
+  position: absolute; top: 50%; left: calc(var(--padl, 0%) + var(--fill, 0%));
+  width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+  background: var(--ink); border: 2px solid var(--card);
+  box-shadow: 0 1px 4px rgba(16, 24, 32, .28);
+}
+.scrub:focus-within .scrub-knob { box-shadow: 0 0 0 3px var(--focus); }
+.scrub-scale {
+  display: flex; justify-content: space-between; margin-top: 8px;
+  padding-left: var(--padl, 0%); padding-right: calc(100% - var(--padr, 100%));
+  font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 560px) {
+  .ro-delta { margin-left: 0; width: 100%; }
+}

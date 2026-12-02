@@ -1,0 +1,15 @@
+# 这些文件会被脚本做 sha256 校验（例如 07 前端校验区间/特征表指纹），
+# 落盘字节必须与仓库里存的一致。Windows 上 core.autocrlf=true 会把 LF 变成 CRLF，
+# 校验就会失败，所以这里显式关掉换行转换。
+*.json      -text
+*.csv       -text
+*.geojson   -text
+*.svg       -text
+
+*.npz       binary
+*.parquet   binary
+*.png       binary
+*.jpg       binary
+*.webp      binary
+*.mp4       binary
+*.glb       binary

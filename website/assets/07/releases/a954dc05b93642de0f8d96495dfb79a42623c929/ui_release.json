@@ -1,0 +1,814 @@
+{
+  "commit": "a954dc05b93642de0f8d96495dfb79a42623c929",
+  "repository": "baiyizhuoait/HazeGuard-KL",
+  "files": [
+    {
+      "path": "README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e3ebc0cb5a2fab7b20a46ce9e266254abcc96eb8",
+      "size": 28383,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/e3ebc0cb5a2fab7b20a46ce9e266254abcc96eb8"
+    },
+    {
+      "path": "app.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1aa61fa1f17ceb1288944fc2f7cedf0038300cad",
+      "size": 106376,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/1aa61fa1f17ceb1288944fc2f7cedf0038300cad"
+    },
+    {
+      "path": "data/feature_manifest.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c47b1d53d23a401a697986a0aec52944348f1445",
+      "size": 2226,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/c47b1d53d23a401a697986a0aec52944348f1445"
+    },
+    {
+      "path": "data/features_final.parquet",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "05079e596576495f6e5ed5e47c06134cd3a8ba48",
+      "size": 4627908,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/05079e596576495f6e5ed5e47c06134cd3a8ba48"
+    },
+    {
+      "path": "data/haze_panel_clean.parquet",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9efdbfc8cd1296f69bc067a6982738d5dfda13fd",
+      "size": 25005421,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/9efdbfc8cd1296f69bc067a6982738d5dfda13fd"
+    },
+    {
+      "path": "data/manifest.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6c3702ec3b2dfa829078eb7308b74dd5e27bac2c",
+      "size": 6089,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/6c3702ec3b2dfa829078eb7308b74dd5e27bac2c"
+    },
+    {
+      "path": "docs/handover/05_ordinal_and_interval.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1fa9c4d95b9a30225da928fb6b556d1918c92a55",
+      "size": 32700,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/1fa9c4d95b9a30225da928fb6b556d1918c92a55"
+    },
+    {
+      "path": "docs/known_defects.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6ed1f1aa5d78058c4f2a9c9a8c16a8d1ee17fc55",
+      "size": 6652,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/6ed1f1aa5d78058c4f2a9c9a8c16a8d1ee17fc55"
+    },
+    {
+      "path": "docs/quality_notice_005.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "68aed8cfdf2e18490e0c240efd28f01ddb77a268",
+      "size": 10566,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/68aed8cfdf2e18490e0c240efd28f01ddb77a268"
+    },
+    {
+      "path": "figures/fig_baseline_dt_confusion.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "31ece61fa625c56e1add20c8ae11019d7d71cfce",
+      "size": 57414,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/31ece61fa625c56e1add20c8ae11019d7d71cfce"
+    },
+    {
+      "path": "figures/fig_baseline_dt_importance.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e2d763fa5f955ec00e1ae7dfcf7ec4366518e611",
+      "size": 80021,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/e2d763fa5f955ec00e1ae7dfcf7ec4366518e611"
+    },
+    {
+      "path": "figures/fig_boosting_vs_rf.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "461bc8c073cb15b2d020cdf375ee369cc2f24e43",
+      "size": 170278,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/461bc8c073cb15b2d020cdf375ee369cc2f24e43"
+    },
+    {
+      "path": "figures/fig_confusion_matrices_comparison.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b1ba202f0edfc346416d28653d99194610e9125f",
+      "size": 297184,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/b1ba202f0edfc346416d28653d99194610e9125f"
+    },
+    {
+      "path": "figures/fig_domain_map.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "251ae3a84e8e598c28e95c80545243353a4720eb",
+      "size": 360240,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/251ae3a84e8e598c28e95c80545243353a4720eb"
+    },
+    {
+      "path": "figures/fig_eda_class_imbalance.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "90ad3dbb7affe4fc32c015d6584e7aa6ea322e1f",
+      "size": 351438,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/90ad3dbb7affe4fc32c015d6584e7aa6ea322e1f"
+    },
+    {
+      "path": "figures/fig_eda_correlation_matrix.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bfb30bc6785056c782012f5b71592b9974455d2e",
+      "size": 353404,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/bfb30bc6785056c782012f5b71592b9974455d2e"
+    },
+    {
+      "path": "figures/fig_eda_diurnal_seasonal.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "081b0268e7bf908b8c309dc55c4528ec582ed924",
+      "size": 381724,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/081b0268e7bf908b8c309dc55c4528ec582ed924"
+    },
+    {
+      "path": "figures/fig_eda_spatial_crosscorr.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d711fd2f620389b145b0247deee14ed9143cf6ab",
+      "size": 938298,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/d711fd2f620389b145b0247deee14ed9143cf6ab"
+    },
+    {
+      "path": "figures/fig_eda_wind_rose_pollution.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "aa0a8aebea9540fe6431ee3c4f4969c57f77a4e2",
+      "size": 1687614,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/aa0a8aebea9540fe6431ee3c4f4969c57f77a4e2"
+    },
+    {
+      "path": "figures/fig_feature_ablation.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e50daf7a1710acd26c9cb80337200825242faa40",
+      "size": 345810,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/e50daf7a1710acd26c9cb80337200825242faa40"
+    },
+    {
+      "path": "figures/fig_granulation_bands.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2808ec76bb085ddbda278625de051d93cfa76c19",
+      "size": 743139,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/2808ec76bb085ddbda278625de051d93cfa76c19"
+    },
+    {
+      "path": "figures/fig_interval_band.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0bcf8cfcc1a79f6202b7e67f96d60ed8117e0e5e",
+      "size": 613288,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/0bcf8cfcc1a79f6202b7e67f96d60ed8117e0e5e"
+    },
+    {
+      "path": "figures/fig_ordinal_error_distribution.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f5d5e27fff4f73f82a6184281418b830e2822ff1",
+      "size": 122484,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/f5d5e27fff4f73f82a6184281418b830e2822ff1"
+    },
+    {
+      "path": "figures/fig_pdp_wind_humidity.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ea35a518e013e292372a6b7006b74b97a3a14dbd",
+      "size": 134875,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/ea35a518e013e292372a6b7006b74b97a3a14dbd"
+    },
+    {
+      "path": "figures/fig_perm_importance.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f90acb36891adff340a5bf89b0baed5eecdf92eb",
+      "size": 230223,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/f90acb36891adff340a5bf89b0baed5eecdf92eb"
+    },
+    {
+      "path": "figures/fig_rf_complexity_curve.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b4ca2a2fa99679352f69d3eaa4a5432ae3b1c7e1",
+      "size": 197923,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/b4ca2a2fa99679352f69d3eaa4a5432ae3b1c7e1"
+    },
+    {
+      "path": "figures/fig_roc_high_risk.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5c52a367d5342982e1e9d9a3d0585db7f6996f4b",
+      "size": 152396,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/5c52a367d5342982e1e9d9a3d0585db7f6996f4b"
+    },
+    {
+      "path": "figures/fig_run_seam.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0addabebebebe1c7e0d96edbb1c8e5ea47d66b48",
+      "size": 172581,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/0addabebebebe1c7e0d96edbb1c8e5ea47d66b48"
+    },
+    {
+      "path": "figures/fig_window_sensitivity.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c1c033c1e9f7dd081b72591d8092d96c95d5e5dc",
+      "size": 190715,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/c1c033c1e9f7dd081b72591d8092d96c95d5e5dc"
+    },
+    {
+      "path": "models/all_models_benchmark.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ddb263a47f3e661625678c81e9c9c8a7837447e5",
+      "size": 833,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/ddb263a47f3e661625678c81e9c9c8a7837447e5"
+    },
+    {
+      "path": "models/cleaning_report.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f48353982fc5b04cecdcad2d4a4d3349b59e0cc5",
+      "size": 10207,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/f48353982fc5b04cecdcad2d4a4d3349b59e0cc5"
+    },
+    {
+      "path": "models/cost_thresholds.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d211e3bdc02b6ce0a82fde83c48acccef7c04325",
+      "size": 647,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/d211e3bdc02b6ce0a82fde83c48acccef7c04325"
+    },
+    {
+      "path": "models/gate0_report.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0ef2ffb5b8b5bd4fb036914494dbd51bc94f76ec",
+      "size": 2013,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/0ef2ffb5b8b5bd4fb036914494dbd51bc94f76ec"
+    },
+    {
+      "path": "models/generalization_temporal_holdout.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "02063b2a91bc6c453dd4403c0171d816e7414e35",
+      "size": 1566,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/02063b2a91bc6c453dd4403c0171d816e7414e35"
+    },
+    {
+      "path": "models/interval_calibration.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8d8b2c37d7375eddd1119efaad4129bdb340f9f5",
+      "size": 1340,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/8d8b2c37d7375eddd1119efaad4129bdb340f9f5"
+    },
+    {
+      "path": "models/interval_calibration_adaptive.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "16b7e43ac94cd6b8baf852cdfcd013e251771f8d",
+      "size": 1400,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/16b7e43ac94cd6b8baf852cdfcd013e251771f8d"
+    },
+    {
+      "path": "models/loso_results.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "49f0a8f29785607d630787fb9344ccd6ebc4bc34",
+      "size": 2324,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/49f0a8f29785607d630787fb9344ccd6ebc4bc34"
+    },
+    {
+      "path": "models/m5_env_replication.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "24ff4bdb04bb8c9b663de23c36f9b06b17e8edc5",
+      "size": 6374,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/24ff4bdb04bb8c9b663de23c36f9b06b17e8edc5"
+    },
+    {
+      "path": "models/m5_seam_mae.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "93bdfa1bf56939b8be0d85e1fac72131aab185d1",
+      "size": 304,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/93bdfa1bf56939b8be0d85e1fac72131aab185d1"
+    },
+    {
+      "path": "models/m7_test_metrics.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "abe55a054390a988b9e156ab06dd7ee6ade38447",
+      "size": 993,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/abe55a054390a988b9e156ab06dd7ee6ade38447"
+    },
+    {
+      "path": "models/m8_predictions.npz",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "412200dfe8b3d5872504c1d2e25ec25e3f792447",
+      "size": 319807,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/412200dfe8b3d5872504c1d2e25ec25e3f792447"
+    },
+    {
+      "path": "models/m8_val_pinned_env.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b411f74e400146fc58f29195460ad28f43b8c37f",
+      "size": 6754,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/b411f74e400146fc58f29195460ad28f43b8c37f"
+    },
+    {
+      "path": "models/metrics_m8.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8d845550975157228b5abd780f567d757280267f",
+      "size": 8209,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/8d845550975157228b5abd780f567d757280267f"
+    },
+    {
+      "path": "models/metrics_stage1.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4b32efce83b89bdf7048634d13ebd10ee4f26274",
+      "size": 8080,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/4b32efce83b89bdf7048634d13ebd10ee4f26274"
+    },
+    {
+      "path": "models/metrics_stage2_eda.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "790e62ec9db6432de4b371980e864d46577c229a",
+      "size": 97129,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/790e62ec9db6432de4b371980e864d46577c229a"
+    },
+    {
+      "path": "models/metrics_stage2_features.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c7c65c047eb39df4b2ca8a748c0207d1e3d40bbc",
+      "size": 258692,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/c7c65c047eb39df4b2ca8a748c0207d1e3d40bbc"
+    },
+    {
+      "path": "models/metrics_stage2_qc_review.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0c09e7458192ea40d73255191e99b09801a8680c",
+      "size": 158967,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/0c09e7458192ea40d73255191e99b09801a8680c"
+    },
+    {
+      "path": "models/metrics_stage2_verification.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "622651abd584e477837f68a0ae7fca902ca5bce2",
+      "size": 10189,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/622651abd584e477837f68a0ae7fca902ca5bce2"
+    },
+    {
+      "path": "models/metrics_stage3.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0cb1dbb979e2718dbfe154cb069ea5f51e263904",
+      "size": 57201,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/0cb1dbb979e2718dbfe154cb069ea5f51e263904"
+    },
+    {
+      "path": "models/metrics_stage4.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ec1df0139c383e2b715a872fcb2ecbbca4ec0ac1",
+      "size": 35229,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/ec1df0139c383e2b715a872fcb2ecbbca4ec0ac1"
+    },
+    {
+      "path": "models/metrics_stage4_cv_fixed.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ddc65c56cdbc32c884f6a4f02b44b39d36ac44fd",
+      "size": 2206,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/ddc65c56cdbc32c884f6a4f02b44b39d36ac44fd"
+    },
+    {
+      "path": "models/metrics_stage5.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3bd251aaae647bd814c21a374dea933928986111",
+      "size": 17073,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/3bd251aaae647bd814c21a374dea933928986111"
+    },
+    {
+      "path": "models/metrics_stage5_interval_adaptive.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e2c03b798dd4fbb8b970742132ef1c0e83443ac6",
+      "size": 1851,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/e2c03b798dd4fbb8b970742132ef1c0e83443ac6"
+    },
+    {
+      "path": "models/metrics_stage5_interval_calibrated.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "79cca23d61f9096a04e72cc411e0d89e790c456f",
+      "size": 3190,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/79cca23d61f9096a04e72cc411e0d89e790c456f"
+    },
+    {
+      "path": "models/metrics_stage5_qc_comparison.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7fb0a7a7a177b819d43fc89a8ff7cbe9ddc63715",
+      "size": 15406,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/7fb0a7a7a177b819d43fc89a8ff7cbe9ddc63715"
+    },
+    {
+      "path": "models/metrics_stage5_seam.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f1f29c435fb46a9bc62895b2697ca0e05e5a70ee",
+      "size": 3363,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/f1f29c435fb46a9bc62895b2697ca0e05e5a70ee"
+    },
+    {
+      "path": "models/metrics_stage7.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "eeef8ece51cb26cd87fde5af3d5be63c16e66047",
+      "size": 342416,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/eeef8ece51cb26cd87fde5af3d5be63c16e66047"
+    },
+    {
+      "path": "models/ordinal_probs_val_test.npz",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d867148a133dc8f9937481c669254d924f8c112d",
+      "size": 1005645,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/d867148a133dc8f9937481c669254d924f8c112d"
+    },
+    {
+      "path": "models/runtime_environments.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4bfd55f01d4be71475d11109c416b409122ef676",
+      "size": 6067,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/4bfd55f01d4be71475d11109c416b409122ef676"
+    },
+    {
+      "path": "models/seam_report.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7819caada454d3bac5d7bfe88c5baafeb159b876",
+      "size": 1763,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/7819caada454d3bac5d7bfe88c5baafeb159b876"
+    },
+    {
+      "path": "models/seasonal_metrics.csv",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a7171a14311de08a99a3182b1a8292326c49af46",
+      "size": 324,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/a7171a14311de08a99a3182b1a8292326c49af46"
+    },
+    {
+      "path": "models/sec1_audit.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "71aa735410abb7999141b68896a0923a9ec19204",
+      "size": 9399,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/71aa735410abb7999141b68896a0923a9ec19204"
+    },
+    {
+      "path": "models/selected_features.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0996c65d154eb7e9a11c5b8ade293dba49158c02",
+      "size": 27143,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/0996c65d154eb7e9a11c5b8ade293dba49158c02"
+    },
+    {
+      "path": "models/selected_features_v2.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "04b85205489efbbd8ad767a0028f079693c9ba4d",
+      "size": 27172,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/04b85205489efbbd8ad767a0028f079693c9ba4d"
+    },
+    {
+      "path": "models/stage5_intervals_adaptive.npz",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "85b45f65538a9a72b991e504e7dfd3c7d356d3ac",
+      "size": 800969,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/85b45f65538a9a72b991e504e7dfd3c7d356d3ac"
+    },
+    {
+      "path": "models/stage5_intervals_calibrated.npz",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d8694a38669bf201ca55ed173871db31b363875c",
+      "size": 769342,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/d8694a38669bf201ca55ed173871db31b363875c"
+    },
+    {
+      "path": "models/stage5_predictions.npz",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7121a63789e6ec8e44f9ec5f421452219976cbc0",
+      "size": 1658502,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/7121a63789e6ec8e44f9ec5f421452219976cbc0"
+    },
+    {
+      "path": "models/stage5_qc_refit_plan.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "45992e1568364c5cd77270f1d30656ea96e38c81",
+      "size": 1645,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/45992e1568364c5cd77270f1d30656ea96e38c81"
+    },
+    {
+      "path": "models/stage5_selection.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6d693507d139a0f1b0a0b753de5f8eca91a53c9e",
+      "size": 2062,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/6d693507d139a0f1b0a0b753de5f8eca91a53c9e"
+    },
+    {
+      "path": "requirements.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a3c439c4b96beec3685dc44135d9d1319fa5eace",
+      "size": 771,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/a3c439c4b96beec3685dc44135d9d1319fa5eace"
+    },
+    {
+      "path": "src/01_baseline_dt.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8171f4349bc7af2e303fd99f4c42ec2b9e8193e1",
+      "size": 22521,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/8171f4349bc7af2e303fd99f4c42ec2b9e8193e1"
+    },
+    {
+      "path": "src/01_data_pipeline.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "93085a7b43adc5665ef4c1116b28ebd230b02e85",
+      "size": 25647,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/93085a7b43adc5665ef4c1116b28ebd230b02e85"
+    },
+    {
+      "path": "src/01_make_figures.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "61d84d9063234272e3754db65c35b5f67066b4c2",
+      "size": 8922,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/61d84d9063234272e3754db65c35b5f67066b4c2"
+    },
+    {
+      "path": "src/01_verify_data.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0232bb84d985ab4263321beb72616532e488ac39",
+      "size": 13709,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/0232bb84d985ab4263321beb72616532e488ac39"
+    },
+    {
+      "path": "src/02_eda_analysis.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "903fd40408407793565fb5309a74d08b475dd8b9",
+      "size": 31306,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/903fd40408407793565fb5309a74d08b475dd8b9"
+    },
+    {
+      "path": "src/02_spatiotemporal_features.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f58e46edc20ae9f71362efe3bffb49e93c71f4ec",
+      "size": 37087,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/f58e46edc20ae9f71362efe3bffb49e93c71f4ec"
+    },
+    {
+      "path": "src/03_feature_selection.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "32d9c7bc86c5deb1df553bc1960b8a77f8adf830",
+      "size": 26476,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/32d9c7bc86c5deb1df553bc1960b8a77f8adf830"
+    },
+    {
+      "path": "src/03_granulation_features.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ffd2e122eaaeb3a98f3a0c52a962101d49b617a8",
+      "size": 9393,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/ffd2e122eaaeb3a98f3a0c52a962101d49b617a8"
+    },
+    {
+      "path": "src/04_complexity_experiments.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "404a2f238c65e21fe924dda846c1268308ba05cd",
+      "size": 11416,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/404a2f238c65e21fe924dda846c1268308ba05cd"
+    },
+    {
+      "path": "src/04_rf_and_boosting.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3c4afa3f4ea82d8e76a32a25d75b8252c07eaa6e",
+      "size": 26627,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/3c4afa3f4ea82d8e76a32a25d75b8252c07eaa6e"
+    },
+    {
+      "path": "src/05_apply_adaptive_interval.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "982909759cf679ff3775bdbab8bae6d74e1d534f",
+      "size": 5449,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/982909759cf679ff3775bdbab8bae6d74e1d534f"
+    },
+    {
+      "path": "src/05_interval_adaptive.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "59f60d62b49feebd3aa576f3b45c20e02a6d5c6f",
+      "size": 2268,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/59f60d62b49feebd3aa576f3b45c20e02a6d5c6f"
+    },
+    {
+      "path": "src/05_interval_calibration.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e5762fea8ac8155f750e18abb6a53446ebdace05",
+      "size": 6606,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/e5762fea8ac8155f750e18abb6a53446ebdace05"
+    },
+    {
+      "path": "src/05_ordinal_rf.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b69f30bbe00963a2c14733b32328009a47fa4628",
+      "size": 16806,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/b69f30bbe00963a2c14733b32328009a47fa4628"
+    },
+    {
+      "path": "src/05_refit_m5_qc.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3db42034990fa66986f4758652aa559aad1aeccf",
+      "size": 17367,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/3db42034990fa66986f4758652aa559aad1aeccf"
+    },
+    {
+      "path": "src/05_reg_to_cls.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "802518bfea70042045ef5db24ca24701e567e49b",
+      "size": 6388,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/802518bfea70042045ef5db24ca24701e567e49b"
+    },
+    {
+      "path": "src/05_seam_error.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a924a39933f4ad73f94574f0bbf1c56672c1fced",
+      "size": 6297,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/a924a39933f4ad73f94574f0bbf1c56672c1fced"
+    },
+    {
+      "path": "src/06_cost_thresholds.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6b0c1d49412092aa85817c0da9aee6a6a09276d4",
+      "size": 10785,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/6b0c1d49412092aa85817c0da9aee6a6a09276d4"
+    },
+    {
+      "path": "src/06_generalization_study.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ee50abc741dac70fa17fa9dd35bf0a7e4d8abe22",
+      "size": 12528,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/ee50abc741dac70fa17fa9dd35bf0a7e4d8abe22"
+    },
+    {
+      "path": "src/06_interpretability.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4240c2dd79ea5ec9da85475d86d5af6334c8e311",
+      "size": 10907,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/4240c2dd79ea5ec9da85475d86d5af6334c8e311"
+    },
+    {
+      "path": "src/06_m7_final_test.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ca99086de032dd9fe6d7659e7f0005004e5d07ca",
+      "size": 3569,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/ca99086de032dd9fe6d7659e7f0005004e5d07ca"
+    },
+    {
+      "path": "src/07_compile_report.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "920a1aa336530be91a4f78412eaf88c3ae73ef29",
+      "size": 5558,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/920a1aa336530be91a4f78412eaf88c3ae73ef29"
+    },
+    {
+      "path": "src/07_m8_v2_control.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "de236d8d3e56c01252cf3566aa745947599d891a",
+      "size": 15352,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/de236d8d3e56c01252cf3566aa745947599d891a"
+    },
+    {
+      "path": "src/07_package_submission.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1f98305592d766ec8685a5bd56260a92b9a3ebcf",
+      "size": 5334,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/1f98305592d766ec8685a5bd56260a92b9a3ebcf"
+    },
+    {
+      "path": "src/07_system_analysis.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "daaf607804b5c873228e0a27d335acbc8d7fb352",
+      "size": 21354,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/daaf607804b5c873228e0a27d335acbc8d7fb352"
+    },
+    {
+      "path": "src/cache_freshness.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "77792576b0770295500ac00e1a68d1d2c41de837",
+      "size": 1950,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/77792576b0770295500ac00e1a68d1d2c41de837"
+    },
+    {
+      "path": "src/config.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "479a21a024812ac4828b32addbdc0b8833d142be",
+      "size": 9141,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/479a21a024812ac4828b32addbdc0b8833d142be"
+    },
+    {
+      "path": "src/interval_view.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5e9f3f3f22575154a2984a2e18825a05e161b7ac",
+      "size": 2607,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/5e9f3f3f22575154a2984a2e18825a05e161b7ac"
+    },
+    {
+      "path": "src/ordinal_forest.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3f4fa29e5c22024d6840c16795d1048e2ad5ba0a",
+      "size": 3063,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/3f4fa29e5c22024d6840c16795d1048e2ad5ba0a"
+    },
+    {
+      "path": "src/stage2_storage.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "56d7dc9a75a221a4280054f241ddab75dd713a85",
+      "size": 3324,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/56d7dc9a75a221a4280054f241ddab75dd713a85"
+    },
+    {
+      "path": "src/utils_metrics.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "88b91a2b6096b38d512eaeaf9168364ec2f09962",
+      "size": 6821,
+      "url": "https://api.github.com/repos/baiyizhuoait/HazeGuard-KL/git/blobs/88b91a2b6096b38d512eaeaf9168364ec2f09962"
+    }
+  ]
+}

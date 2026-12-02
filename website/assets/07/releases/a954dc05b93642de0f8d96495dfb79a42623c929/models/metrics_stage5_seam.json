@@ -1,0 +1,95 @@
+{
+  "generated_at": "2026-11-16T09:09:30.516072+00:00",
+  "git_commit": "301febedd102a84f9161c2318bf45832ef1eecf5",
+  "code_sha256": "3f8423eb86f8cc8f284a689e746aee7f5c8150b96c5c76480a0805e62aaf7161",
+  "input_sha256": {
+    "data/features_final.parquet": "e0f27fe33847f170cfb7b7690afed56407ea66cc7247ad3c9172eed9f517e8de",
+    "models/selected_features.json": "36ee7d271aa9774bc3666038e87ae8776822e0834f48b41d0eec32bb17c943ea",
+    "models/metrics_stage5.json": "0320b4dc7e2955e67b23d3043b8fb74059f1d6e17a3d1da1087ba836ffb2c7d5",
+    "data/feature_manifest.json": "f20580023d4fb9766d8b4041942325679c8105932cd4d068d5b03abb4a5bb225",
+    "models/stage5_predictions.npz": "9f9441dfeff8e8e84ed7c9a348ca778c4210b4d9a213ddc7690661861a250596",
+    "models/ordinal_probs_val_test.npz": "d7a38174dddc8759931a38ea4677a358ae167af9fab77f546c1840f06de64f1a"
+  },
+  "model": "M5 RandomForestRegressor, frozen seed 42",
+  "prediction": "reg_val/reg_test: saved forest mean concentration, before level thresholds",
+  "feature_set": "QC",
+  "unit": "ug/m3",
+  "target": "CAMS PM2.5 at feature time +3h",
+  "timezone": "Asia/Kuala_Lumpur (naive local timestamps)",
+  "groups": {
+    "cross_08": "issue hours 05-07; target hours 08-10",
+    "cross_20": "issue hours 17-19; target hours 20-22",
+    "other_hours": "all remaining issue hours; excludes both seam windows",
+    "not_cross_20": "all issue hours except 17-19; includes cross_08 and other_hours"
+  },
+  "group_overlap": "First three groups partition each split; not_cross_20 is their comparison aggregate.",
+  "rows": [
+    {
+      "split": "val",
+      "group": "cross_08",
+      "n_samples": 2085,
+      "MAE": 6.197317230441444
+    },
+    {
+      "split": "val",
+      "group": "cross_20",
+      "n_samples": 2079,
+      "MAE": 12.055061218396295
+    },
+    {
+      "split": "val",
+      "group": "other_hours",
+      "n_samples": 12483,
+      "MAE": 4.934946841694057
+    },
+    {
+      "split": "val",
+      "group": "not_cross_20",
+      "n_samples": 14568,
+      "MAE": 5.115619704169228
+    },
+    {
+      "split": "test",
+      "group": "cross_08",
+      "n_samples": 2079,
+      "MAE": 10.754633789397053
+    },
+    {
+      "split": "test",
+      "group": "cross_20",
+      "n_samples": 2082,
+      "MAE": 13.623462146374067
+    },
+    {
+      "split": "test",
+      "group": "other_hours",
+      "n_samples": 12486,
+      "MAE": 6.66846729286675
+    },
+    {
+      "split": "test",
+      "group": "not_cross_20",
+      "n_samples": 14565,
+      "MAE": 7.251724426151096
+    }
+  ],
+  "comparison": {
+    "val": {
+      "cross_20_minus_all_other_MAE": 6.939441514227067,
+      "cross_20_over_all_other_MAE": 2.356520209774668
+    },
+    "test": {
+      "cross_20_minus_all_other_MAE": 6.371737720222971,
+      "cross_20_over_all_other_MAE": 1.8786513863165117
+    }
+  },
+  "new_model_fits": 0,
+  "new_model_test_predictions": 0,
+  "csv_sha256": "1a5f73ffb70e1dacacf5f4ccd910c28063788410186675bf55939af511aeb863",
+  "limitations": [
+    "Post-hoc descriptive slicing of previously evaluated validation/test predictions.",
+    "Raw MAE differences do not establish causality or statistical significance.",
+    "No adjustment for concentration, season or serial/spatial dependence; target is a CAMS model product."
+  ],
+  "executed_code_sha256": "e328990b5cf1a73875f78afdada30d15fc2dec21793aa065b6a60381bcc26776"
+}

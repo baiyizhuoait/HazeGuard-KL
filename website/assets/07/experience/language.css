@@ -1,0 +1,23 @@
+.language-group {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 1.6vw, 22px);
+}
+.language-switch {
+  min-height: 40px;
+  min-width: 64px;
+  padding: 4px 10px;
+  border: 1px solid #aabbb0;
+  border-radius: 24px;
+  background: #f7f8f2;
+  color: #25483f;
+  font: 500 14px/1.25 system-ui, sans-serif;
+  cursor: pointer;
+}
+.language-switch:hover { background: #e3ede6; }
+.language-switch:focus-visible { outline: 3px solid #167464; outline-offset: 2px; }
+.air-cover .air-brand b { font-weight: inherit; }
+@media (max-width: 480px) {
+  .intro-top .language-group { gap: 6px; }
+  .intro-top .brand { font-size: 16px; }
+}

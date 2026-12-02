@@ -1,0 +1,29 @@
+{
+  "method": "tree-spread-normalized absolute residual",
+  "nominal_coverage": 0.9,
+  "scale_floor": 1.0,
+  "scale_multiplier": 1.5474406352512813,
+  "n_calibration": 16647,
+  "order_statistic_rank": 14984,
+  "unit": "ug/m3",
+  "formula": "scale=max((q95-q05)/2,scale_floor); width=scale_multiplier*scale; interval=[max(0,q50-width),q50+width]",
+  "input_sha256": {
+    "features_final": "e0f27fe33847f170cfb7b7690afed56407ea66cc7247ad3c9172eed9f517e8de",
+    "selected_features": "36ee7d271aa9774bc3666038e87ae8776822e0834f48b41d0eec32bb17c943ea"
+  },
+  "frozen_utc": "2026-11-16T09:09:27.892986+00:00",
+  "predictions_sha256": "9f9441dfeff8e8e84ed7c9a348ca778c4210b4d9a213ddc7690661861a250596",
+  "source_sha256": "638b9ad26b22841ec30e272767b36bbc203d56b11d1eedd1a6e3eecb08aed83b",
+  "selection_evidence": {
+    "family_fixed_from_previous_experiment": true,
+    "old_calibration": "docs/qc_fix/pre_refit_stage5/interval_calibration_adaptive.json",
+    "new_method_search": false,
+    "test_used_for_selection": false
+  },
+  "limitations": [
+    "Data-repair re-evaluation: the original test outcomes were already known.",
+    "Original M5 model parameters and risk thresholds were retained without new selection.",
+    "Calibration multiplier was fitted only on the repaired validation split.",
+    "Time-series dependence and shift prevent a guarantee of 90% future or per-node coverage."
+  ]
+}

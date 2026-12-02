@@ -1,0 +1,6 @@
+Activity illustrations: Twemoji 14.0.2, Twitter, Inc. and other contributors.
+https://github.com/twitter/twemoji
+Graphics licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+Original SVG files, displayed with a CSS saturation adjustment.
+
+The six *-cool.webp editorial illustrations were generated for HazeGuard-KL. Video and poster credits are in films/SOURCES.txt.

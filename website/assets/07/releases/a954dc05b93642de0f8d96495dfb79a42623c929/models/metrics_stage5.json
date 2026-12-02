@@ -1,0 +1,561 @@
+{
+  "generated_at": "2026-11-16T09:09:28.514682+00:00",
+  "git_commit": "301febedd102a84f9161c2318bf45832ef1eecf5",
+  "code_sha256": {
+    "05_refit_m5_qc.py": "acb9ce6cf31bdd296d71273a24005db8920c3dee2189d2ad2cc91dd447907830",
+    "05_reg_to_cls.py": "de9e119d0af089f15a1898f68b68c0e10a4f5f1cf2d13577702f5f4a9deb21f1",
+    "05_ordinal_rf.py": "aba515775116c7011953adfefe5309c31e48f5188fb4ca4f85c42d184d1e4a4f",
+    "05_interval_adaptive.py": "638b9ad26b22841ec30e272767b36bbc203d56b11d1eedd1a6e3eecb08aed83b",
+    "05_apply_adaptive_interval.py": "79df305c4e7207a1833ff28b7bb529aa6428f73cc122284a712b2eac03efe1e4",
+    "ordinal_forest.py": "0569f1e3a66496b9fd46bbd98cedd4e6f929714e692f93d4a878fa0af9a884cd",
+    "utils_metrics.py": "b0bcc02975ba7d23ad1d503bba40c2d4c86a0cdffa835613d71a4da5e95749f3",
+    "config.py": "052625024c771e49af56e66954dc44e4433a7d97bcc1ebcd7359a5063979078c",
+    "05_interval_calibration.py": "16f3875cfffaab293f6b786a56100a6f401a0dc266a2e93d2b3f58538e64c86c"
+  },
+  "input_sha256": {
+    "features_final": "e0f27fe33847f170cfb7b7690afed56407ea66cc7247ad3c9172eed9f517e8de",
+    "selected_features": "36ee7d271aa9774bc3666038e87ae8776822e0834f48b41d0eec32bb17c943ea"
+  },
+  "environment": {
+    "python": "3.12.14",
+    "numpy": "2.4.6",
+    "pandas": "3.0.3",
+    "sklearn": "1.9.0",
+    "joblib": "1.5.3"
+  },
+  "training_domain": "role == receptor",
+  "feature_names": [
+    "pm2_5",
+    "pm10",
+    "pm2_5_mean_3h",
+    "hour_sin",
+    "pm2_5_lag_1",
+    "pm10_lag_1",
+    "pm2_5_change_3h",
+    "no2",
+    "so2",
+    "pm2_5_slope_6h",
+    "gran_low_12h",
+    "gran_up_6h",
+    "spatial_pm25_gradient",
+    "no2_lag_12",
+    "gran_low_6h",
+    "relative_humidity_2m_lag_3",
+    "gran_slope_12h",
+    "no2_lag_6",
+    "o3",
+    "temperature_2m",
+    "no2_lag_24",
+    "co",
+    "far_source_pm25_mean_24h",
+    "no2_lag_2",
+    "hour_cos"
+  ],
+  "rows_by_split": {
+    "train": 77744,
+    "val": 16647,
+    "test": 16647
+  },
+  "random_seeds": [
+    42,
+    43,
+    44
+  ],
+  "selected_regressor_params": {
+    "n_estimators": 100,
+    "max_depth": 14,
+    "min_samples_leaf": 10,
+    "max_features": 0.5
+  },
+  "parameter_candidates": [
+    {
+      "n_estimators": 100,
+      "max_depth": 14,
+      "min_samples_leaf": 20,
+      "max_features": 0.5
+    },
+    {
+      "n_estimators": 100,
+      "max_depth": 10,
+      "min_samples_leaf": 20,
+      "max_features": 0.5
+    },
+    {
+      "n_estimators": 100,
+      "max_depth": 14,
+      "min_samples_leaf": 10,
+      "max_features": 0.5
+    }
+  ],
+  "selection_rule": "Original final M5 parameters and 17/33/55 risk cuts frozen; no new selection.",
+  "cv": {
+    "repeated": false,
+    "reason": "No model selection in this fixed-recipe data-repair re-evaluation.",
+    "original_record": "docs/qc_fix/pre_refit_stage5/metrics_stage5.json"
+  },
+  "m5_threshold_search": {
+    "performed": false,
+    "selected_thresholds": [
+      17.0,
+      33.0,
+      55.0
+    ],
+    "source": "docs/qc_fix/pre_refit_stage5/stage5_selection.json"
+  },
+  "seed_runs": [
+    {
+      "seed": 42,
+      "validation_metrics": {
+        "M5_fixed": {
+          "Macro_F1": 0.7194,
+          "Balanced_Accuracy": 0.7015,
+          "High_Risk_Recall": 0.8081,
+          "MAOE": 0.2524,
+          "Severe_Jumping_Error_Rate": 0.006,
+          "Avg_Asymmetric_Cost": 0.5883,
+          "n_samples": 16647,
+          "n_high_risk": 4842,
+          "diag_High_Risk_Exact_Recall": 0.6229,
+          "diag_Level3_Recall": 0.663
+        },
+        "M5_val_tuned": {
+          "Macro_F1": 0.7251,
+          "Balanced_Accuracy": 0.7285,
+          "High_Risk_Recall": 0.8627,
+          "MAOE": 0.2582,
+          "Severe_Jumping_Error_Rate": 0.0055,
+          "Avg_Asymmetric_Cost": 0.5752,
+          "n_samples": 16647,
+          "n_high_risk": 4842,
+          "diag_High_Risk_Exact_Recall": 0.6735,
+          "diag_Level3_Recall": 0.663
+        }
+      }
+    },
+    {
+      "seed": 43,
+      "validation_metrics": {
+        "M5_fixed": {
+          "Macro_F1": 0.7165,
+          "Balanced_Accuracy": 0.6983,
+          "High_Risk_Recall": 0.8059,
+          "MAOE": 0.256,
+          "Severe_Jumping_Error_Rate": 0.0066,
+          "Avg_Asymmetric_Cost": 0.5957,
+          "n_samples": 16647,
+          "n_high_risk": 4842,
+          "diag_High_Risk_Exact_Recall": 0.621,
+          "diag_Level3_Recall": 0.6596
+        },
+        "M5_val_tuned": {
+          "Macro_F1": 0.7257,
+          "Balanced_Accuracy": 0.7287,
+          "High_Risk_Recall": 0.8622,
+          "MAOE": 0.2576,
+          "Severe_Jumping_Error_Rate": 0.006,
+          "Avg_Asymmetric_Cost": 0.5765,
+          "n_samples": 16647,
+          "n_high_risk": 4842,
+          "diag_High_Risk_Exact_Recall": 0.6737,
+          "diag_Level3_Recall": 0.6596
+        }
+      }
+    },
+    {
+      "seed": 44,
+      "validation_metrics": {
+        "M5_fixed": {
+          "Macro_F1": 0.7176,
+          "Balanced_Accuracy": 0.7002,
+          "High_Risk_Recall": 0.8102,
+          "MAOE": 0.2541,
+          "Severe_Jumping_Error_Rate": 0.0064,
+          "Avg_Asymmetric_Cost": 0.5879,
+          "n_samples": 16647,
+          "n_high_risk": 4842,
+          "diag_High_Risk_Exact_Recall": 0.6229,
+          "diag_Level3_Recall": 0.6636
+        },
+        "M5_val_tuned": {
+          "Macro_F1": 0.7225,
+          "Balanced_Accuracy": 0.7265,
+          "High_Risk_Recall": 0.8608,
+          "MAOE": 0.2606,
+          "Severe_Jumping_Error_Rate": 0.0056,
+          "Avg_Asymmetric_Cost": 0.5799,
+          "n_samples": 16647,
+          "n_high_risk": 4842,
+          "diag_High_Risk_Exact_Recall": 0.6691,
+          "diag_Level3_Recall": 0.6636
+        }
+      }
+    }
+  ],
+  "validation_mean_std": {
+    "M5_fixed": {
+      "Macro_F1": {
+        "mean": 0.7178333333333334,
+        "std": 0.0014640127503998581
+      },
+      "Balanced_Accuracy": {
+        "mean": 0.7000000000000001,
+        "std": 0.0016093476939431
+      },
+      "High_Risk_Recall": {
+        "mean": 0.8080666666666666,
+        "std": 0.0021501937897160594
+      },
+      "MAOE": {
+        "mean": 0.25416666666666665,
+        "std": 0.0018009256878986763
+      },
+      "Severe_Jumping_Error_Rate": {
+        "mean": 0.006333333333333333,
+        "std": 0.00030550504633038926
+      },
+      "Avg_Asymmetric_Cost": {
+        "mean": 0.5906333333333333,
+        "std": 0.0043924177093411015
+      }
+    },
+    "M5_val_tuned": {
+      "Macro_F1": {
+        "mean": 0.7244333333333334,
+        "std": 0.0017009801096230567
+      },
+      "Balanced_Accuracy": {
+        "mean": 0.7279,
+        "std": 0.0012165525060596379
+      },
+      "High_Risk_Recall": {
+        "mean": 0.8619,
+        "std": 0.000984885780179609
+      },
+      "MAOE": {
+        "mean": 0.2588,
+        "std": 0.001587450786638758
+      },
+      "Severe_Jumping_Error_Rate": {
+        "mean": 0.0057,
+        "std": 0.00026457513110645926
+      },
+      "Avg_Asymmetric_Cost": {
+        "mean": 0.5771999999999999,
+        "std": 0.002426932219902283
+      }
+    }
+  },
+  "models": {
+    "M5_fixed": {
+      "validation_metrics_seed42": {
+        "Macro_F1": 0.7194,
+        "Balanced_Accuracy": 0.7015,
+        "High_Risk_Recall": 0.8081,
+        "MAOE": 0.2524,
+        "Severe_Jumping_Error_Rate": 0.006,
+        "Avg_Asymmetric_Cost": 0.5883,
+        "n_samples": 16647,
+        "n_high_risk": 4842,
+        "diag_High_Risk_Exact_Recall": 0.6229,
+        "diag_Level3_Recall": 0.663
+      },
+      "test_metrics_seed42": {
+        "Macro_F1": 0.7046,
+        "Balanced_Accuracy": 0.6836,
+        "High_Risk_Recall": 0.8419,
+        "MAOE": 0.275,
+        "Severe_Jumping_Error_Rate": 0.01,
+        "Avg_Asymmetric_Cost": 0.718,
+        "n_samples": 16647,
+        "n_high_risk": 6848,
+        "diag_High_Risk_Exact_Recall": 0.6549,
+        "diag_Level3_Recall": 0.7094
+      },
+      "validation_mean_std": {
+        "Macro_F1": {
+          "mean": 0.7178333333333334,
+          "std": 0.0014640127503998581
+        },
+        "Balanced_Accuracy": {
+          "mean": 0.7000000000000001,
+          "std": 0.0016093476939431
+        },
+        "High_Risk_Recall": {
+          "mean": 0.8080666666666666,
+          "std": 0.0021501937897160594
+        },
+        "MAOE": {
+          "mean": 0.25416666666666665,
+          "std": 0.0018009256878986763
+        },
+        "Severe_Jumping_Error_Rate": {
+          "mean": 0.006333333333333333,
+          "std": 0.00030550504633038926
+        },
+        "Avg_Asymmetric_Cost": {
+          "mean": 0.5906333333333333,
+          "std": 0.0043924177093411015
+        }
+      },
+      "qc_refit": true
+    },
+    "M5_val_tuned": {
+      "validation_metrics_seed42": {
+        "Macro_F1": 0.7251,
+        "Balanced_Accuracy": 0.7285,
+        "High_Risk_Recall": 0.8627,
+        "MAOE": 0.2582,
+        "Severe_Jumping_Error_Rate": 0.0055,
+        "Avg_Asymmetric_Cost": 0.5752,
+        "n_samples": 16647,
+        "n_high_risk": 4842,
+        "diag_High_Risk_Exact_Recall": 0.6735,
+        "diag_Level3_Recall": 0.663
+      },
+      "test_metrics_seed42": {
+        "Macro_F1": 0.7104,
+        "Balanced_Accuracy": 0.7139,
+        "High_Risk_Recall": 0.8789,
+        "MAOE": 0.2854,
+        "Severe_Jumping_Error_Rate": 0.0091,
+        "Avg_Asymmetric_Cost": 0.7046,
+        "n_samples": 16647,
+        "n_high_risk": 6848,
+        "diag_High_Risk_Exact_Recall": 0.6885,
+        "diag_Level3_Recall": 0.7094
+      },
+      "validation_mean_std": {
+        "Macro_F1": {
+          "mean": 0.7244333333333334,
+          "std": 0.0017009801096230567
+        },
+        "Balanced_Accuracy": {
+          "mean": 0.7279,
+          "std": 0.0012165525060596379
+        },
+        "High_Risk_Recall": {
+          "mean": 0.8619,
+          "std": 0.000984885780179609
+        },
+        "MAOE": {
+          "mean": 0.2588,
+          "std": 0.001587450786638758
+        },
+        "Severe_Jumping_Error_Rate": {
+          "mean": 0.0057,
+          "std": 0.00026457513110645926
+        },
+        "Avg_Asymmetric_Cost": {
+          "mean": 0.5771999999999999,
+          "std": 0.002426932219902283
+        }
+      },
+      "qc_refit": true
+    },
+    "M6_Ordinal_RF": {
+      "qc_refit": false,
+      "status": "historical predictions aligned by timestamp/station; not a QC-refitted model",
+      "training_input_sha256": {
+        "features_final": "64285f40e81c72ab4872d282d52be68401078e8c33dec50134d93e7877d2f55b",
+        "selected_features": "2d11fd961aedd1fc57ab3036038bfc1d67e0e797cb40fc3e1b2362b568c80d61"
+      },
+      "feature_names": [
+        "pm2_5",
+        "pm10",
+        "pm2_5_mean_3h",
+        "hour_sin",
+        "pm2_5_lag_1",
+        "no2",
+        "pm2_5_change_3h",
+        "pm10_lag_1",
+        "so2",
+        "no2_lag_12",
+        "spatial_pm25_gradient",
+        "pm2_5_slope_6h",
+        "gran_slope_12h",
+        "gran_low_12h",
+        "relative_humidity_2m_lag_3",
+        "gran_low_6h",
+        "pm2_5_mean_6h",
+        "gran_up_6h",
+        "no2_lag_6",
+        "o3",
+        "temperature_2m",
+        "no2_lag_2",
+        "co",
+        "no2_lag_24",
+        "far_source_pm25_mean_24h"
+      ],
+      "validation_metrics_seed42": {
+        "Macro_F1": 0.6891,
+        "Balanced_Accuracy": 0.7331,
+        "High_Risk_Recall": 0.8447,
+        "MAOE": 0.3028,
+        "Severe_Jumping_Error_Rate": 0.0216,
+        "Avg_Asymmetric_Cost": 0.5876,
+        "n_samples": 16647,
+        "n_high_risk": 4842,
+        "diag_High_Risk_Exact_Recall": 0.6194,
+        "diag_Level3_Recall": 0.8875
+      },
+      "test_metrics_seed42": {
+        "Macro_F1": 0.6839,
+        "Balanced_Accuracy": 0.7139,
+        "High_Risk_Recall": 0.8642,
+        "MAOE": 0.3169,
+        "Severe_Jumping_Error_Rate": 0.0239,
+        "Avg_Asymmetric_Cost": 0.6616,
+        "n_samples": 16647,
+        "n_high_risk": 6848,
+        "diag_High_Risk_Exact_Recall": 0.6584,
+        "diag_Level3_Recall": 0.8777
+      },
+      "original_validation_metrics_seed42": {
+        "Macro_F1": 0.6892,
+        "Balanced_Accuracy": 0.7332,
+        "High_Risk_Recall": 0.8447,
+        "MAOE": 0.3026,
+        "Severe_Jumping_Error_Rate": 0.0216,
+        "Avg_Asymmetric_Cost": 0.5873,
+        "n_samples": 16656,
+        "n_high_risk": 4842,
+        "diag_High_Risk_Exact_Recall": 0.6194,
+        "diag_Level3_Recall": 0.8875
+      },
+      "original_validation_mean_std": {
+        "Macro_F1": {
+          "mean": 0.6892999999999999,
+          "std": 0.0006557438524301786
+        },
+        "Balanced_Accuracy": {
+          "mean": 0.7334333333333333,
+          "std": 0.0007767453465153793
+        },
+        "High_Risk_Recall": {
+          "mean": 0.8438666666666667,
+          "std": 0.0009712534856222327
+        },
+        "MAOE": {
+          "mean": 0.3028,
+          "std": 0.001014889156509225
+        },
+        "Severe_Jumping_Error_Rate": {
+          "mean": 0.0218,
+          "std": 0.00034641016151377535
+        },
+        "Avg_Asymmetric_Cost": {
+          "mean": 0.5879,
+          "std": 0.002066397831977124
+        }
+      },
+      "cache_source": "docs/qc_fix/pre_refit_stage5",
+      "original_rows_by_split": {
+        "train": 77753,
+        "val": 16656,
+        "test": 16647
+      },
+      "selected_ordinal_params": {
+        "n_estimators": 100,
+        "max_depth": 14,
+        "min_samples_leaf": 10,
+        "max_features": 0.5
+      }
+    }
+  },
+  "monotonicity": {
+    "val": {
+      "violating_samples_before": 580,
+      "violation_rate_before": 0.03484111251276506,
+      "violating_samples_after": 0,
+      "max_downward_correction": 0.2907383498407997,
+      "n_samples": 16647
+    },
+    "test": {
+      "violating_samples_before": 883,
+      "violation_rate_before": 0.053042590256502674,
+      "violating_samples_after": 0,
+      "max_downward_correction": 0.26839715803040287,
+      "n_samples": 16647
+    }
+  },
+  "interval": {
+    "source_model": "QC-refitted M5 RandomForestRegressor",
+    "method": "5/50/95 percentiles of individual tree point predictions",
+    "warning": "Tree spread is uncalibrated; dashboard uses separate adaptive calibration.",
+    "validation": {
+      "PICP": 0.7167657836246771,
+      "MPIW": 16.29065127733106,
+      "n_samples": 16647,
+      "nominal_tree_percentiles": [
+        0.05,
+        0.5,
+        0.95
+      ],
+      "unit": "ug/m3",
+      "calibrated_prediction_interval": false
+    },
+    "test": {
+      "PICP": 0.7182074848321018,
+      "MPIW": 20.51475883111696,
+      "n_samples": 16647,
+      "nominal_tree_percentiles": [
+        0.05,
+        0.5,
+        0.95
+      ],
+      "unit": "ug/m3",
+      "calibrated_prediction_interval": false
+    }
+  },
+  "evaluation_status": "data-repair re-evaluation; test previously viewed",
+  "test_previously_viewed": true,
+  "test_evaluation_count": 1,
+  "new_model_fits": {
+    "M5": 3,
+    "M6": 0
+  },
+  "test_prediction_batches": {
+    "M5_all_tree_predictions": 1,
+    "M6_three_cumulative_forests": 0
+  },
+  "legacy_M6_row_alignment": {
+    "val": {
+      "old_rows": 16656,
+      "current_rows": 16647,
+      "dropped_old_rows": 9,
+      "method": "exact timestamp/station join; unchanged class targets"
+    },
+    "test": {
+      "old_rows": 16647,
+      "current_rows": 16647,
+      "dropped_old_rows": 0,
+      "method": "exact timestamp/station join; unchanged class targets"
+    }
+  },
+  "artifacts": {
+    "rf_regressor.joblib": "759beafe26d8bf13d5e27d1577d9af4227a471ad11060420a68353a3a4afbf5f",
+    "ordinal_rf.joblib": "8a1c16807a6c3b930fbdc800b50aee6ddc9cea6b92f6e7ccc9e9801480744172",
+    "ordinal_probs_val_test.npz": "d7a38174dddc8759931a38ea4677a358ae167af9fab77f546c1840f06de64f1a",
+    "stage5_predictions.npz": "9f9441dfeff8e8e84ed7c9a348ca778c4210b4d9a213ddc7690661861a250596",
+    "stage5_selection.json": "ddc2c6393f63b6c96caa9dd05ea331e8fe5f3ffabe66ade345fb725c96679882",
+    "stage5_qc_refit_plan.json": "9954c37c1b4169b563cb98c76741d21151ada1a71eb5e0f4e31388d85198f33a"
+  },
+  "training_code_sha256": {
+    "05_refit_m5_qc.py": "6023a1016cfdc847a6d196cd08a5088398e38f10d07fa73ff196fc7c595e3a35",
+    "05_reg_to_cls.py": "de9e119d0af089f15a1898f68b68c0e10a4f5f1cf2d13577702f5f4a9deb21f1",
+    "05_ordinal_rf.py": "268e2ea5775b336868c547505a391da090d73e023202bbdbb5bbf7d8549b6045",
+    "05_interval_adaptive.py": "638b9ad26b22841ec30e272767b36bbc203d56b11d1eedd1a6e3eecb08aed83b",
+    "05_apply_adaptive_interval.py": "e3b07fbb4d2821ed7ff2857e427d9a58d2be0a973ae6ad9f06a83792af9a20a7",
+    "ordinal_forest.py": "0569f1e3a66496b9fd46bbd98cedd4e6f929714e692f93d4a878fa0af9a884cd",
+    "utils_metrics.py": "b0bcc02975ba7d23ad1d503bba40c2d4c86a0cdffa835613d71a4da5e95749f3",
+    "config.py": "052625024c771e49af56e66954dc44e4433a7d97bcc1ebcd7359a5063979078c"
+  },
+  "runtime": {
+    "python": "3.12.14",
+    "numpy": "2.4.6",
+    "pandas": "3.0.3",
+    "sklearn": "1.9.0",
+    "joblib": "1.5.3"
+  },
+  "post_training_metadata_correction": "Source pointers and newline portability corrected; interval figure regenerated from cached adaptive intervals. No model, prediction, interval array or score changed. training_code_sha256 retains the executed version."
+}

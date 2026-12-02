@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大吉隆坡空气 · 现在</title>
+<meta name="description" content="看大吉隆坡三个区域此刻的 PM2.5、三小时后走势与一句该怎么做。数据来自 Open-Meteo / CAMS 区域模式。">
+<link rel="stylesheet" href="simple.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到内容</a>
+
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h9"/></svg>
+    <span>大吉隆坡空气</span>
+  </div>
+  <div class="top-right">
+    <span id="freshness" class="freshness" role="status" aria-live="polite">正在读取…</span>
+    <button id="lang" class="ghost" type="button" aria-label="Switch to English">EN</button>
+  </div>
+</header>
+
+<main id="main">
+  <div id="error" class="error" hidden>
+    <h2>暂时取不到实时预报</h2>
+    <p id="error-detail"></p>
+    <div class="error-actions">
+      <button id="retry" class="primary" type="button">重试</button>
+      <a id="official-link" class="link" href="https://eqms.doe.gov.my/APIMS/main" target="_blank" rel="noopener">查官方 APIMS 站点数据 ↗</a>
+    </div>
+  </div>
+
+  <section id="main-card" class="card hero" aria-labelledby="area-heading">
+    <h1 id="area-heading" class="sr-only">所选区域的当前空气</h1>
+
+    <div class="tabs" role="tablist" aria-label="选择区域">
+      <button class="tab" role="tab" data-area="KL_City" aria-selected="true">吉隆坡</button>
+      <button class="tab" role="tab" data-area="Port_Klang" aria-selected="false">巴生港</button>
+      <button class="tab" role="tab" data-area="Sepang" aria-selected="false">雪邦</button>
+    </div>
+
+    <div class="reading">
+      <div class="label">PM2.5 · 现在</div>
+      <div class="reading-main">
+        <div class="value"><span id="pm-now">—</span><span class="unit">µg/m³</span></div>
+        <div id="level-pill" class="pill" data-level="0">—</div>
+      </div>
+    </div>
+
+    <div class="scale" aria-hidden="true">
+      <span data-band="0"></span><span data-band="1"></span><span data-band="2"></span><span data-band="3"></span>
+      <i id="scale-marker" class="marker"></i>
+    </div>
+    <div class="scale-legend" aria-hidden="true">
+      <span>0</span><span>15</span><span>35</span><span>55+</span>
+    </div>
+
+    <p id="advice" class="advice">—</p>
+
+    <div class="next">
+      <span class="next-when" id="next-when">3 小时后</span>
+      <span class="next-value"><span id="pm-next">—</span><span class="unit">µg/m³</span></span>
+      <span id="next-level" class="next-level">—</span>
+      <span id="next-trend" class="trend" aria-label="相对现在的变化">—</span>
+    </div>
+
+    <p class="stamp" id="stamp">—</p>
+  </section>
+
+  <section class="card" aria-labelledby="curve-heading">
+    <div class="card-head">
+      <h2 id="curve-heading">未来 24 小时</h2>
+      <span class="muted">每小时一个值，虚线是等级分界</span>
+    </div>
+    <div id="curve" class="curve"></div>
+  </section>
+
+  <section class="card" aria-labelledby="compare-heading">
+    <div class="card-head">
+      <h2 id="compare-heading">三个区域</h2>
+      <span class="muted">同一份区域预报</span>
+    </div>
+    <ul id="compare" class="compare"></ul>
+  </section>
+
+  <details class="card note">
+    <summary>这个数字是什么，不是什么</summary>
+    <div class="note-body">
+      <p>这是 Open-Meteo 提供的 <strong>CAMS 区域模式产品</strong>，原生网格约 45 公里。它描述的是一个区域的平均状况，不是你家楼下的实测值，也不是本小组 M5/M6/M7 模型的实时输出。</p>
+      <p>等级沿用项目自己的 L0–L3，分界是 <strong>15 / 35 / 55 µg/m³</strong>（看的是当前小时）。马来西亚官方的 API 是另一套：0–500 分六档，取 24 小时滑动平均里最差的那项污染物。同一个地点，两套数字经常对不上，这不是谁错了。</p>
+      <p>所以这里适合回答"今天大概怎么样、要不要改计划"，不适合当作环保局的官方读数。</p>
+    </div>
+  </details>
+
+  <details class="card note">
+    <summary>敏感人群要注意什么</summary>
+    <div class="note-body">
+      <p id="advice-sensitive">—</p>
+      <p class="muted">儿童、孕妇、65 岁以上、哮喘或心肺疾病患者属于敏感人群。以上是项目自拟的通用提示，不构成医疗建议，请以医生意见与官方通告为准。</p>
+    </div>
+  </details>
+
+  <p class="more">
+    <a href="../">进入完整实验回放（历史时段、模型规则、区间与解释）↗</a>
+  </p>
+</main>
+
+<footer class="foot">
+  <span>AIT201 · HazeGuard-KL</span>
+  <span>数据：<a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noopener">Open-Meteo / CAMS</a> · 地图与历史来自项目冻结产物</span>
+</footer>
+
+<script src="simple.js"></script>
+</body>
+</html>

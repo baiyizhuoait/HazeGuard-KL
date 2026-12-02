@@ -8,8 +8,13 @@
 ```bash
 cd website
 python src/07_web_preview.py --port 8765
-# 打开 http://127.0.0.1:8765
+# 打开 http://127.0.0.1:8765        -> 沉浸式版（7 号）
+# 打开 http://127.0.0.1:8765/simple/ -> 公众简化版（1 号）
 ```
+
+两个页面共存，共用一个服务端：`/` 是沉浸式回放，`/simple/` 只回答"现在怎么样、今天怎么安排"。
+简化版是三个静态文件（`assets/07/experience/simple/`），零依赖、不新增接口，
+只读 `/api/live` 与 `/api/bootstrap`；格点距离、24 小时窗口、模型区间覆盖率都在浏览器里现算。
 
 依赖只有三个：`numpy`、`pandas`、`pyarrow`（见 `requirements.txt`）。
 仓库锁定的 `pandas 3.0.3 / numpy 2.4.6` 实测可跑；`Dockerfile` 里用的是 7 号当时的

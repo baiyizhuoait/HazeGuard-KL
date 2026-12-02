@@ -4,16 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>大吉隆坡空气 · 现在</title>
-<meta name="description" content="看大吉隆坡三个区域此刻的 PM2.5、三小时后走势与一句该怎么做。数据来自 Open-Meteo / CAMS 区域模式。">
+<meta name="description" content="看大吉隆坡三个区域此刻的 PM2.5、未来 24 小时走势、今天该怎么安排，以及这份预报的来处与误差。数据来自 Open-Meteo / CAMS 区域模式。">
 <link rel="stylesheet" href="simple.css">
 </head>
 <body>
-<a class="skip" href="#main">跳到内容</a>
+<a class="skip" href="#main" data-i18n="skip">跳到内容</a>
+
+<noscript>
+  <p class="noscript">这一页需要 JavaScript 才能取到实时预报。请直接查
+    <a href="https://eqms.doe.gov.my/APIMS/main" target="_blank" rel="noopener">马来西亚 APIMS 官方站点数据 ↗</a>。
+  </p>
+</noscript>
 
 <header class="top">
   <div class="brand">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h9"/></svg>
-    <span>大吉隆坡空气</span>
+    <span data-i18n="brand">大吉隆坡空气</span>
   </div>
   <div class="top-right">
     <span id="freshness" class="freshness" role="status" aria-live="polite">正在读取…</span>
@@ -41,7 +47,7 @@
     </div>
 
     <div class="reading">
-      <div class="label">PM2.5 · 现在</div>
+      <div class="label" data-i18n="nowLabel">PM2.5 · 现在</div>
       <div class="reading-main">
         <div class="value"><span id="pm-now">—</span><span class="unit">µg/m³</span></div>
         <div id="level-pill" class="pill" data-level="0">—</div>
@@ -71,44 +77,128 @@
   <section class="card" aria-labelledby="curve-heading">
     <div class="card-head">
       <h2 id="curve-heading">未来 24 小时</h2>
-      <span class="muted">每小时一个值，虚线是等级分界</span>
+      <span class="muted" id="curve-hint">点曲线看某一小时</span>
     </div>
-    <div id="curve" class="curve"></div>
+
+    <div class="curve-wrap">
+      <div id="curve" class="curve"></div>
+      <div id="curve-tip" class="curve-tip" hidden></div>
+    </div>
+    <p id="curve-live" class="sr-only" aria-live="polite"></p>
+
+    <div class="curve-meta">
+      <div class="stat">
+        <span class="stat-k" id="k-peak">峰值</span>
+        <span class="stat-v"><b id="stat-peak">—</b><i id="stat-peak-at">—</i></span>
+      </div>
+      <div class="stat">
+        <span class="stat-k" id="k-mean">24 小时均值</span>
+        <span class="stat-v"><b id="stat-mean">—</b></span>
+      </div>
+      <div class="stat">
+        <span class="stat-k" id="k-over">超过 35 的小时</span>
+        <span class="stat-v"><b id="stat-over">—</b><i id="stat-over-unit"></i></span>
+      </div>
+    </div>
+
+    <div class="windows">
+      <div class="win" id="win-best" data-kind="best">
+        <span class="win-k" id="win-best-k">最适合开窗</span>
+        <span class="win-t" id="win-best-t">—</span>
+        <span class="win-v" id="win-best-v">—</span>
+      </div>
+      <div class="win" id="win-worst" data-kind="worst">
+        <span class="win-k" id="win-worst-k">最不适合</span>
+        <span class="win-t" id="win-worst-t">—</span>
+        <span class="win-v" id="win-worst-v">—</span>
+      </div>
+    </div>
+    <p class="windows-note" id="windows-note">—</p>
   </section>
 
   <section class="card" aria-labelledby="compare-heading">
     <div class="card-head">
       <h2 id="compare-heading">三个区域</h2>
-      <span class="muted">同一份区域预报</span>
+      <span class="muted" data-i18n="compareHint">同一份区域预报</span>
     </div>
     <ul id="compare" class="compare"></ul>
+    <p class="compare-note" id="compare-note"></p>
+  </section>
+
+  <section class="card" aria-labelledby="who-heading">
+    <div class="card-head">
+      <h2 id="who-heading">谁要格外小心</h2>
+      <span class="muted" data-i18n="whoHint">同一天，不同的人</span>
+    </div>
+    <div class="chips" role="tablist" aria-label="选择人群" id="persona-tabs">
+      <button class="chip" role="tab" data-persona="general" aria-selected="true">一般成人</button>
+      <button class="chip" role="tab" data-persona="sensitive" aria-selected="false">儿童 · 孕妇 · 老人</button>
+      <button class="chip" role="tab" data-persona="condition" aria-selected="false">哮喘 · 心肺疾病</button>
+      <button class="chip" role="tab" data-persona="outdoor" aria-selected="false">户外工作者</button>
+    </div>
+    <div class="persona-body">
+      <p class="persona-why" id="persona-why">—</p>
+      <p class="persona-advice" id="persona-advice">—</p>
+      <p class="persona-next" id="persona-next">—</p>
+    </div>
+    <p class="fineprint" data-i18n="fineprint">以上为按浓度等级给出的通用提示，不构成医疗建议；有症状请就医，用药请遵医嘱。</p>
+  </section>
+
+  <section class="card ledger" aria-labelledby="ledger-heading">
+    <h2 id="ledger-heading" class="ledger-title">这个数字从哪来</h2>
+    <dl class="ledger-grid">
+      <div><dt id="k-dist">格点距离</dt><dd id="ledger-dist">—</dd></div>
+      <div><dt id="k-scale">原生分辨率</dt><dd id="ledger-scale">—</dd></div>
+      <div><dt id="k-age">抓取距今</dt><dd id="ledger-age">—</dd></div>
+    </dl>
+    <p class="ledger-note" id="ledger-note">—</p>
+  </section>
+
+  <section class="card" aria-labelledby="trust-heading">
+    <div class="card-head">
+      <h2 id="trust-heading" data-i18n="trustTitle">它有多准</h2>
+      <span class="muted" id="trust-hint">本项目 M5 模型 · 2026 测试段</span>
+    </div>
+    <div class="trust-row">
+      <div class="stat">
+        <span class="stat-k" id="k-picp">90% 区间实际覆盖</span>
+        <span class="stat-v"><b id="trust-picp">—</b><i id="trust-picp-sub">—</i></span>
+      </div>
+      <div class="stat">
+        <span class="stat-k" id="k-mpiw">平均区间宽度</span>
+        <span class="stat-v"><b id="trust-mpiw">—</b><i>µg/m³</i></span>
+      </div>
+    </div>
+    <p class="trust-note" id="trust-note">—</p>
+    <p class="fineprint" id="trust-boundary">—</p>
   </section>
 
   <details class="card note">
-    <summary>这个数字是什么，不是什么</summary>
+    <summary data-i18n="s1">这个数字是什么，不是什么</summary>
     <div class="note-body">
       <p>这是 Open-Meteo 提供的 <strong>CAMS 区域模式产品</strong>，原生网格约 45 公里。它描述的是一个区域的平均状况，不是你家楼下的实测值，也不是本小组 M5/M6/M7 模型的实时输出。</p>
       <p>等级沿用项目自己的 L0–L3，分界是 <strong>15 / 35 / 55 µg/m³</strong>（看的是当前小时）。马来西亚官方的 API 是另一套：0–500 分六档，取 24 小时滑动平均里最差的那项污染物。同一个地点，两套数字经常对不上，这不是谁错了。</p>
-      <p>所以这里适合回答"今天大概怎么样、要不要改计划"，不适合当作环保局的官方读数。</p>
+      <p>所以这里适合回答“今天大概怎么样、要不要改计划”，不适合当作环保局的官方读数。</p>
     </div>
   </details>
 
   <details class="card note">
-    <summary>敏感人群要注意什么</summary>
+    <summary data-i18n="s2">为什么和官方 API 对不上</summary>
     <div class="note-body">
-      <p id="advice-sensitive">—</p>
-      <p class="muted">儿童、孕妇、65 岁以上、哮喘或心肺疾病患者属于敏感人群。以上是项目自拟的通用提示，不构成医疗建议，请以医生意见与官方通告为准。</p>
+      <p>官方 API 看的是 <strong>PM2.5、PM10、SO₂、NO₂、CO、O₃ 里最差的一项</strong>，而且用 24 小时滑动平均；本页只看 PM2.5 的当前小时。口径不同，等级自然不同。</p>
+      <p>另外，CAMS 是 45 公里的模式格点，官方站点是地面仪器。刮风、下雨、局地排放都会让两者在几小时内分开走，这是正常的，不代表哪一边失灵。</p>
+      <p class="muted">要对照官方通报时，请以 <a href="https://eqms.doe.gov.my/APIMS/main" target="_blank" rel="noopener">APIMS</a> 的站点读数为准。</p>
     </div>
   </details>
 
   <p class="more">
-    <a href="../">进入完整实验回放（历史时段、模型规则、区间与解释）↗</a>
+    <a href="../" data-i18n="more">进入完整实验回放（历史时段、模型规则、区间与解释）↗</a>
   </p>
 </main>
 
 <footer class="foot">
-  <span>AIT201 · HazeGuard-KL</span>
-  <span>数据：<a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noopener">Open-Meteo / CAMS</a> · 地图与历史来自项目冻结产物</span>
+  <span data-i18n="footA">AIT201 · HazeGuard-KL</span>
+  <span data-i18n-html="footB">数据：<a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noopener">Open-Meteo / CAMS</a> · 地图与历史来自项目冻结产物</span>
 </footer>
 
 <script src="simple.js"></script>

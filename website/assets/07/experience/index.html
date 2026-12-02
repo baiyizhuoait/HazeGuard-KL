@@ -50,23 +50,23 @@
         </span>
       </div>
 
-      <nav class="mode-switch" role="tablist" aria-label="主要视图">
+      <nav class="mode-switch" role="tablist" aria-label="主要视图" data-i18n-aria="viewsLabel">
         <button id="nav-live" class="mode-btn active" role="tab" aria-selected="true" data-view="live" data-i18n="navLive">实时空气</button>
         <button id="nav-replay" class="mode-btn" role="tab" aria-selected="false" data-view="replay" data-i18n="navReplay">模型验证</button>
       </nav>
 
       <div class="topbar-actions">
-        <button id="btn-motion" class="touch-icon-btn motion-btn" type="button" aria-pressed="true" title="背景粒子动效" aria-label="切换背景粒子动效">
+        <button id="btn-motion" class="touch-icon-btn motion-btn" type="button" aria-pressed="true" title="背景粒子动效" aria-label="切换背景粒子动效" data-i18n-title="motionToggle" data-i18n-aria="motionToggle">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <path d="M2 12c2.5-4 5.5-4 8 0s5.5 4 8 0 4-3 4-3"/><path d="M2 17c2.5-3 5.5-3 8 0s5.5 3 8 0"/>
           </svg>
         </button>
-        <button id="btn-refresh" class="touch-icon-btn" type="button" title="检查更新" aria-label="检查更新">
+        <button id="btn-refresh" class="touch-icon-btn" type="button" title="检查更新" aria-label="检查更新" data-i18n-title="refreshLabel" data-i18n-aria="refreshLabel">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
           </svg>
         </button>
-        <button id="btn-theme" class="touch-icon-btn" type="button" title="切换浅色 / 深色" aria-label="切换浅色 / 深色">
+        <button id="btn-theme" class="touch-icon-btn" type="button" title="切换浅色 / 深色" aria-label="切换浅色 / 深色" data-i18n-title="themeToggle" data-i18n-aria="themeToggle">
           <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
           </svg>
@@ -83,12 +83,12 @@
 
     <!-- ==================== VIEW 1: LIVE AIR ==================== -->
     <section id="view-live" class="view-section active" aria-labelledby="live-view-heading">
-      <h1 id="live-view-heading" class="sr-only">大吉隆坡实时空气质量与三小时预报</h1>
+      <h1 id="live-view-heading" class="sr-only" data-i18n="liveHeading">大吉隆坡实时空气质量与三小时预报</h1>
 
       <!-- Offline / Cached Notice -->
       <div id="live-notice-banner" class="notice-banner glass-panel" hidden>
         <div class="notice-banner-body">
-          <strong id="notice-title">提示</strong>
+          <strong id="notice-title" data-i18n="noticeTitle">提示</strong>
           <span id="notice-desc"></span>
         </div>
         <div class="notice-banner-actions">
@@ -98,12 +98,12 @@
       </div>
 
       <!-- Search + GPS Locate + Departure Time Row -->
-      <section class="toolbar-strip glass-panel" aria-label="搜索地点与出发时间">
+      <section class="toolbar-strip glass-panel" aria-label="搜索地点与出发时间" data-i18n-aria="toolbarLabel">
         <div class="search-wrap">
           <div class="search-field">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <input id="place-search" type="search" autocomplete="off" placeholder="搜索地点：吉隆坡、Batu Muda、Shah Alam、雪邦、布城…" aria-label="搜索支持的地点">
-            <button id="btn-locate" class="locate-btn" type="button" title="定位我" aria-label="定位我">
+            <input id="place-search" type="search" autocomplete="off" placeholder="搜索地点：吉隆坡、Batu Muda、Shah Alam、雪邦、布城…" aria-label="搜索支持的地点" data-i18n-ph="searchPlaceholder" data-i18n-aria="searchAria">
+            <button id="btn-locate" class="locate-btn" type="button" title="定位我" aria-label="定位我" data-i18n-title="locateAria" data-i18n-aria="locateAria">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
               <span data-i18n="locateLabel">定位</span>
             </button>
@@ -113,7 +113,7 @@
 
         <div class="departure-wrap">
           <label for="live-departure" data-i18n="departureLabel">计划出发</label>
-          <select id="live-departure" aria-label="选择计划出发时段">
+          <select id="live-departure" aria-label="选择计划出发时段" data-i18n-aria="departureAria">
             <option value="0" data-i18n="dep0">当前小时 (Now)</option>
             <option value="3" data-i18n="dep3">3 小时后 (+3h)</option>
             <option value="6" data-i18n="dep6">6 小时后 (+6h)</option>
@@ -133,7 +133,7 @@
       </div>
 
       <!-- 3-Region Touch Selector Cards -->
-      <section class="region-strip" role="tablist" aria-label="选择监测区域">
+      <section class="region-strip" role="tablist" aria-label="选择监测区域" data-i18n-aria="regionLabel">
         <button class="region-card glass-panel active" role="tab" aria-selected="true" data-area="KL_City">
           <div class="rc-top">
             <div>
@@ -242,9 +242,9 @@
               <div class="compare-controls">
                 <label for="compare-dest" data-i18n="destLabel">目的地</label>
                 <select id="compare-dest">
-                  <option value="Port_Klang">巴生港 Port Klang</option>
-                  <option value="Sepang">雪邦 Sepang</option>
-                  <option value="KL_City">吉隆坡 KL City</option>
+                  <option value="Port_Klang" data-i18n="cmpDestPK">巴生港 Port Klang</option>
+                  <option value="Sepang" data-i18n="cmpDestSep">雪邦 Sepang</option>
+                  <option value="KL_City" data-i18n="cmpDestKL">吉隆坡 KL City</option>
                 </select>
               </div>
               <p id="compare-copy" class="compare-copy">—</p>
@@ -269,7 +269,7 @@
 
           <!-- Audience Tabs (44px touch targets) -->
           <div class="audience-block">
-            <div class="pill-tabs" role="tablist" aria-label="分人群建议" id="persona-tabs">
+            <div class="pill-tabs" role="tablist" aria-label="分人群建议" id="persona-tabs" data-i18n-aria="personaLabel">
               <button class="pill-tab active" role="tab" aria-selected="true" data-persona="general">一般成人</button>
               <button class="pill-tab" role="tab" aria-selected="false" data-persona="sensitive">老幼孕</button>
               <button class="pill-tab" role="tab" aria-selected="false" data-persona="condition">哮喘·心肺</button>
@@ -286,20 +286,20 @@
         <!-- Interactive Greater KL Map Card (Clean non-overlapping top/bottom controls!) -->
         <article class="glass-panel map-cockpit-card" id="live-map-card">
           <div class="map-header-bar">
-            <div class="map-time-group" role="group" aria-label="地图时刻模式">
-              <button type="button" class="seg-btn active" data-map-time="now" data-i18n="mapNow">出发时刻</button>
-              <button type="button" class="seg-btn" data-map-time="plus3" data-i18n="mapPlus3">+3h 预测</button>
-              <button type="button" class="seg-btn" data-map-time="scrub" data-i18n="mapScrub">随曲线</button>
+            <div class="map-time-group" role="group" aria-label="地图时刻模式" data-i18n-aria="mapTimeLabel">
+              <button type="button" class="seg-btn active" aria-pressed="true" data-map-time="now" data-i18n="mapNow">出发时刻</button>
+              <button type="button" class="seg-btn" aria-pressed="false" data-map-time="plus3" data-i18n="mapPlus3">+3h 预测</button>
+              <button type="button" class="seg-btn" aria-pressed="false" data-map-time="scrub" data-i18n="mapScrub">随曲线</button>
             </div>
             <div class="map-tool-group">
-              <button type="button" id="btn-map-zin" class="map-ctrl-btn" title="放大" aria-label="放大地图">+</button>
-              <button type="button" id="btn-map-zout" class="map-ctrl-btn" title="缩小" aria-label="缩小地图">−</button>
+              <button type="button" id="btn-map-zin" class="map-ctrl-btn" title="放大" aria-label="放大地图" data-i18n-title="zoomIn" data-i18n-aria="zoomIn">+</button>
+              <button type="button" id="btn-map-zout" class="map-ctrl-btn" title="缩小" aria-label="缩小地图" data-i18n-title="zoomOut" data-i18n-aria="zoomOut">−</button>
               <button type="button" id="btn-map-fit" class="map-ctrl-btn wide" data-i18n="mapFit">总览三区</button>
             </div>
           </div>
 
           <div class="map-viewport">
-            <div id="live-leaflet-map" class="live-map-canvas" aria-label="大吉隆坡实时空气与风场地图"></div>
+            <div id="live-leaflet-map" class="live-map-canvas" aria-label="大吉隆坡实时空气与风场地图" data-i18n-aria="mapAria"></div>
             <canvas id="live-wind-canvas" class="wind-stream-canvas" aria-hidden="true"></canvas>
             <div id="live-svg-fallback" class="map-svg-fallback" hidden></div>
           </div>
@@ -358,7 +358,7 @@
         <p id="curve-live-aria" class="sr-only" aria-live="polite"></p>
 
         <div class="scrubber-wrap" id="scrub-wrap">
-          <input id="live-scrubber" class="scrubber-input" type="range" min="0" max="24" step="1" value="0" aria-label="逐小时查看未来 24 小时">
+          <input id="live-scrubber" class="scrubber-input" type="range" min="0" max="24" step="1" value="0" aria-label="逐小时查看未来 24 小时" data-i18n-aria="scrubAria">
           <div class="scrubber-ticks" aria-hidden="true">
             <span id="tick-0">现在</span><span id="tick-6">+6h</span><span id="tick-12">+12h</span><span id="tick-18">+18h</span><span id="tick-24">+24h</span>
           </div>
@@ -366,7 +366,7 @@
       </article>
 
       <!-- Compact Trust & Boundaries Strip -->
-      <section class="trust-strip" aria-label="数据口径与模型准确度">
+      <section class="trust-strip" aria-label="数据口径与模型准确度" data-i18n-aria="trustLabel">
         <div class="trust-item glass-panel">
           <span class="trust-k" data-i18n="trustGridK">空间尺度与来源</span>
           <strong class="trust-v" id="trust-grid-v">—</strong>
@@ -405,40 +405,40 @@
         <div class="ctrl-group">
           <label for="rp-city" data-i18n="ctrlCity">目标站点</label>
           <select id="rp-city">
-            <option value="KL_City">KL City · 吉隆坡</option>
-            <option value="Port_Klang">Port Klang · 巴生港</option>
-            <option value="Sepang">Sepang · 雪邦</option>
+            <option value="KL_City" data-i18n="nodeKL">KL City · 吉隆坡</option>
+            <option value="Port_Klang" data-i18n="nodePK">Port Klang · 巴生港</option>
+            <option value="Sepang" data-i18n="nodeSep">Sepang · 雪邦</option>
           </select>
         </div>
         <div class="ctrl-group">
           <label for="rp-split" data-i18n="ctrlSplit">数据集</label>
           <select id="rp-split">
-            <option value="test">Test · 2026</option>
-            <option value="val">Validation · 2025–26</option>
+            <option value="test" data-i18n="splitTest">Test · 2026</option>
+            <option value="val" data-i18n="splitVal">Validation · 2025–26</option>
           </select>
         </div>
         <div class="ctrl-group">
           <label for="rp-rule" data-i18n="ctrlRule">决策规则</label>
           <select id="rp-rule">
-            <option value="M5_val_tuned">M5 · 验证集调优切点 (默认)</option>
-            <option value="M5_fixed">M5 · 固定阈值 (15/35/55)</option>
-            <option value="M6">M6 · 有序随机森林</option>
-            <option value="M7">M7 · 代价敏感阈值 (高召回)</option>
+            <option value="M5_val_tuned" data-i18n="ruleM5Tuned">M5 · 验证集调优切点 (默认)</option>
+            <option value="M5_fixed" data-i18n="ruleM5Fixed">M5 · 固定阈值 (15/35/55)</option>
+            <option value="M6" data-i18n="ruleM6">M6 · 有序随机森林</option>
+            <option value="M7" data-i18n="ruleM7">M7 · 代价敏感阈值 (高召回)</option>
           </select>
         </div>
         <div class="ctrl-group ctrl-datetime">
           <label for="rp-date" data-i18n="ctrlDate">日期 &amp; 时刻 (MYT)</label>
           <div class="date-hour-row">
-            <input id="rp-date" type="date" aria-label="选择历史日期">
-            <select id="rp-hour-select" aria-label="选择小时"></select>
+            <input id="rp-date" type="date" aria-label="选择历史日期" data-i18n-aria="rpDateAria">
+            <select id="rp-hour-select" aria-label="选择小时" data-i18n-aria="rpHourAria"></select>
           </div>
         </div>
         <div class="ctrl-group ctrl-nav">
           <label data-i18n="ctrlStep">逐小时回放</label>
           <div class="time-nav-row">
-            <button id="rp-prev" class="step-btn" type="button" aria-label="上一小时" data-i18n="rpPrev">◀ 上一小时</button>
-            <button id="rp-play" class="step-btn play" type="button" aria-label="播放回放" data-i18n="rpPlay">▶ 播放</button>
-            <button id="rp-next" class="step-btn" type="button" aria-label="下一小时" data-i18n="rpNext">下一小时 ▶</button>
+            <button id="rp-prev" class="step-btn" type="button" aria-label="上一小时" data-i18n="rpPrev" data-i18n-aria="rpPrevAria">◀ 上一小时</button>
+            <button id="rp-play" class="step-btn play" type="button" aria-label="播放回放" data-i18n="rpPlay" data-i18n-aria="rpPlayAria">▶ 播放</button>
+            <button id="rp-next" class="step-btn" type="button" aria-label="下一小时" data-i18n="rpNext" data-i18n-aria="rpNextAria">下一小时 ▶</button>
           </div>
         </div>
       </div>
@@ -492,7 +492,7 @@
           <div class="card-header">
             <div>
               <h2 data-i18n="rpMapTitle">26 节点跨境传输态势图</h2>
-              <p class="card-sub" id="rp-map-sub">苏门答腊 / 加里曼丹火点源区 → 半岛走廊 → 巴生谷受体</p>
+              <p class="card-sub" id="rp-map-sub" data-i18n="rpMapSub">苏门答腊 / 加里曼丹火点源区 → 半岛走廊 → 巴生谷受体</p>
             </div>
             <label class="toggle-inline">
               <input type="checkbox" id="rp-show-all-nodes" checked>
@@ -505,7 +505,7 @@
             <span><i class="dot-leg l1"></i>L1 15–35</span>
             <span><i class="dot-leg l2"></i>L2 35–55</span>
             <span><i class="dot-leg l3"></i>L3 ≥55</span>
-            <span class="wind-leg">↗ 10m 风吹向</span>
+            <span class="wind-leg" data-i18n="windLeg">↗ 10m 风吹向</span>
           </div>
           <p class="map-hover-info" id="rp-map-hover" data-i18n="rpMapHint">点击或悬停节点查看实况浓度与风速；点击 3 个 KL 受体可切换站点。</p>
         </article>
@@ -518,7 +518,7 @@
             <h2 data-i18n="benchTitle">模型评估、泛化验证与诊断图表</h2>
             <p class="card-sub" data-i18n="benchSub">统一由 src/utils_metrics.py 评估的冻结测试集基准、26 节点 LOSO 与季风分层结果。</p>
           </div>
-          <div class="subtab-row" role="tablist" aria-label="评估表切换">
+          <div class="subtab-row" role="tablist" aria-label="评估表切换" data-i18n-aria="benchTabsLabel">
             <button type="button" class="subtab-btn active" data-bench-tab="main" data-i18n="tabBench">M1–M8 主表</button>
             <button type="button" class="subtab-btn" data-bench-tab="loso" data-i18n="tabLoso">26 节点 LOSO</button>
             <button type="button" class="subtab-btn" data-bench-tab="seasonal" data-i18n="tabSeasonal">季风分季节</button>
@@ -542,7 +542,7 @@
     <div class="modal-inner">
       <div class="modal-head">
         <h2 id="bounds-title" data-i18n="boundsModalTitle">数据来源、网格尺度与边界说明</h2>
-        <button id="btn-close-bounds" class="touch-icon-btn" type="button" aria-label="关闭">✕</button>
+        <button id="btn-close-bounds" class="touch-icon-btn" type="button" aria-label="关闭" data-i18n-aria="closeLabel">✕</button>
       </div>
       <div class="modal-body" id="bounds-modal-body"></div>
       <div class="modal-foot">
@@ -562,7 +562,7 @@
         </div>
         <div class="modal-head-right">
           <span class="my-status-badge" id="my-status">—</span>
-          <button id="btn-close-malaysia" class="touch-icon-btn" type="button" aria-label="关闭">✕</button>
+          <button id="btn-close-malaysia" class="touch-icon-btn" type="button" aria-label="关闭" data-i18n-aria="closeLabel">✕</button>
         </div>
       </div>
 

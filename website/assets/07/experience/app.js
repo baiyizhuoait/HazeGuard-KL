@@ -56,6 +56,47 @@
   const I18N = {
     zh: {
       skip: '跳到主要内容',
+      liveHeading: '大吉隆坡实时空气质量与三小时预报',
+      viewsLabel: '主要视图',
+      motionToggle: '切换背景粒子动效',
+      refreshLabel: '检查更新',
+      themeToggle: '切换浅色 / 深色',
+      toolbarLabel: '搜索地点与出发时间',
+      searchAria: '搜索支持的地点',
+      searchPlaceholder: '搜索地点：吉隆坡、Batu Muda、Shah Alam、雪邦、布城…',
+      locateAria: '定位我',
+      departureAria: '选择计划出发时段',
+      regionLabel: '选择监测区域',
+      personaLabel: '分人群建议',
+      mapTimeLabel: '地图时刻模式',
+      zoomIn: '放大地图',
+      zoomOut: '缩小地图',
+      mapAria: '大吉隆坡实时空气与风场地图',
+      scrubAria: '逐小时查看未来 24 小时',
+      trustLabel: '数据口径与模型准确度',
+      closeLabel: '关闭',
+      rpMapSub: '苏门答腊 / 加里曼丹火点源区 → 半岛走廊 → 巴生谷受体',
+      windLeg: '↗ 10m 风吹向',
+      rpDateAria: '选择历史日期',
+      rpHourAria: '选择小时',
+      rpPrevAria: '上一小时',
+      rpPlayAria: '播放回放',
+      rpPauseAria: '暂停回放',
+      rpNextAria: '下一小时',
+      benchTabsLabel: '评估表切换',
+      noticeTitle: '提示',
+      cmpDestKL: '吉隆坡 KL City',
+      cmpDestPK: '巴生港 Port Klang',
+      cmpDestSep: '雪邦 Sepang',
+      nodeKL: 'KL City·吉隆坡',
+      nodePK: 'Port Klang·巴生港',
+      nodeSep: 'Sepang·雪邦',
+      ruleM5Tuned: 'M5·验证集调优切点 (默认)',
+      ruleM5Fixed: 'M5·固定阈值 (15/35/55)',
+      ruleM6: 'M6·有序随机森林',
+      ruleM7: 'M7·代价敏感阈值 (高召回)',
+      splitTest: 'Test · 2026',
+      splitVal: 'Validation · 2025–26',
       navLive: '实时空气',
       navReplay: '模型验证',
       loadingLabel: '正在连接 CAMS 区域空气与风场…',
@@ -127,6 +168,47 @@
     },
     en: {
       skip: 'Skip to main content',
+      liveHeading: 'Greater KL live air quality and 3-hour forecast',
+      viewsLabel: 'Primary views',
+      motionToggle: 'Toggle ambient motion',
+      refreshLabel: 'Check for updates',
+      themeToggle: 'Switch light or dark theme',
+      toolbarLabel: 'Search place and departure time',
+      searchAria: 'Search supported places',
+      searchPlaceholder: 'Search place: KL, Batu Muda, Shah Alam, Sepang, Putrajaya…',
+      locateAria: 'Locate me',
+      departureAria: 'Choose planned departure window',
+      regionLabel: 'Choose a monitoring area',
+      personaLabel: 'Advice by group',
+      mapTimeLabel: 'Map time mode',
+      zoomIn: 'Zoom in',
+      zoomOut: 'Zoom out',
+      mapAria: 'Greater KL live air and wind map',
+      scrubAria: 'Scrub the next 24 hours hour by hour',
+      trustLabel: 'Data scope and model accuracy',
+      closeLabel: 'Close',
+      rpMapSub: 'Sumatra / Kalimantan hotspot sources → peninsula corridor → Klang Valley receptors',
+      windLeg: '↗ 10 m wind toward',
+      rpDateAria: 'Choose a historical date',
+      rpHourAria: 'Choose an hour',
+      rpPrevAria: 'Previous hour',
+      rpPlayAria: 'Play replay',
+      rpPauseAria: 'Pause replay',
+      rpNextAria: 'Next hour',
+      benchTabsLabel: 'Switch evaluation table',
+      noticeTitle: 'Notice',
+      cmpDestKL: 'Kuala Lumpur (KL City)',
+      cmpDestPK: 'Port Klang',
+      cmpDestSep: 'Sepang',
+      nodeKL: 'KL City',
+      nodePK: 'Port Klang',
+      nodeSep: 'Sepang',
+      ruleM5Tuned: 'M5 · validation-tuned cutoffs (default)',
+      ruleM5Fixed: 'M5 · fixed thresholds (15/35/55)',
+      ruleM6: 'M6 · ordinal random forest',
+      ruleM7: 'M7 · cost-sensitive cutoffs (high recall)',
+      splitTest: 'Test · 2026',
+      splitVal: 'Validation · 2025–26',
       navLive: 'Live Air',
       navReplay: 'Model Replay',
       loadingLabel: 'Connecting to CAMS regional air & wind field…',
@@ -626,7 +708,11 @@
         : `+${offset}h · ${fmtClock(activeSample.time)}`;
     }
 
-    $$('[data-map-time]').forEach((b) => b.classList.toggle('active', b.dataset.mapTime === state.mapTimeMode));
+    $$('[data-map-time]').forEach((b) => {
+      const on = b.dataset.mapTime === state.mapTimeMode;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
     $$('[data-map-jump]').forEach((b) => b.classList.toggle('active', b.dataset.mapJump === state.placeFocus));
 
     if (!$('#live-svg-fallback').hidden) renderMapFallback();
@@ -810,7 +896,8 @@
     const hits = [];
     for (const a of AREAS) {
       const m = a.aliases.find((x) => x.includes(q));
-      if (m) hits.push({ id: a.id, label: m, sub: isZh() ? `${a.zh} · 区域格点` : `${a.en} · Regional grid` });
+      // 英文模式下不把中文别名回显出来
+      if (m) hits.push({ id: a.id, label: (!isZh() && /[\u4e00-\u9fff]/.test(m)) ? a.en : m, sub: isZh() ? `${a.zh} · 区域格点` : `${a.en} · Regional grid` });
     }
     box.hidden = false;
     box.replaceChildren();
@@ -877,6 +964,16 @@
   }
 
   // ------------------------------------------------------------------ 4. LANGUAGE & THEME
+  function syncPlayButton() {
+    const b = $('#rp-play');
+    if (!b) return;
+    b.textContent = state.rpPlaying ? (isZh() ? '⏸ 暂停' : '⏸ Pause') : (isZh() ? '▶ 播放' : '▶ Play');
+    b.setAttribute('aria-label', state.rpPlaying
+      ? (isZh() ? '暂停回放' : 'Pause replay')
+      : (isZh() ? '播放回放' : 'Play replay'));
+    b.setAttribute('aria-pressed', String(!!state.rpPlaying));
+  }
+
   function applyLang() {
     document.documentElement.lang = isZh() ? 'zh-Hans' : 'en';
     document.title = isZh() ? 'HazeGuard KL · 大吉隆坡空气风险与 3 小时短临预警' : 'HazeGuard KL · Greater KL Air Quality & 3-Hour Forecast';
@@ -884,12 +981,15 @@
     $$('[data-i18n]').forEach((el) => { const k = el.dataset.i18n; if (dict[k]) el.textContent = dict[k]; });
     $$('[data-i18n-html]').forEach((el) => { const k = el.dataset.i18nHtml; if (dict[k]) el.innerHTML = dict[k]; });
     $('#bounds-modal-body').innerHTML = [dict.boundsP1, dict.boundsP2, dict.boundsP3, dict.boundsP4].map((p) => `<p>${p}</p>`).join('');
-    $('#btn-lang').textContent = isZh() ? 'EN' : '中文';
+    $('#btn-lang').textContent = isZh() ? 'EN' : 'ZH';
     $('#place-search').placeholder = isZh() ? '搜索地点：吉隆坡、Batu Muda、Shah Alam、雪邦、布城…' : 'Search place: KL, Batu Muda, Shah Alam, Sepang, Putrajaya…';
+    $$('[data-i18n-aria]').forEach((el) => { const v = dict[el.dataset.i18nAria]; if (v) el.setAttribute('aria-label', v); });
+    $$('[data-i18n-title]').forEach((el) => { const v = dict[el.dataset.i18nTitle]; if (v) el.title = v; });
+    $$('[data-i18n-ph]').forEach((el) => { const v = dict[el.dataset.i18nPh]; if (v) el.placeholder = v; });
     $('#btn-motion').title = isZh() ? '切换背景粒子动效' : 'Toggle ambient motion';
     $('#btn-refresh').title = isZh() ? '检查更新' : 'Check for updates';
     $('#btn-theme').title = isZh() ? '切换浅色 / 深色' : 'Switch light / dark theme';
-    if (state.rpPlaying) $('#rp-play').textContent = isZh() ? '⏸ 暂停' : '⏸ Pause';
+    syncPlayButton();
 
     AREAS.forEach((a) => {
       const nEl = document.querySelector(`[data-area-name="${a.id}"]`);
@@ -1728,12 +1828,12 @@
 
     $('#rp-play').onclick = () => {
       state.rpPlaying = !state.rpPlaying;
-      $('#rp-play').textContent = state.rpPlaying ? (isZh() ? '⏸ 暂停' : '⏸ Pause') : (isZh() ? '▶ 播放' : '▶ Play');
+      syncPlayButton();
       clearInterval(state.rpTimer);
       if (state.rpPlaying) {
         state.rpTimer = setInterval(() => {
           if (state.rpIdx < state.rpRows.length - 1) { state.rpIdx += 1; renderReplayFrame(); }
-          else { state.rpPlaying = false; $('#rp-play').textContent = isZh() ? '▶ 播放' : '▶ Play'; clearInterval(state.rpTimer); }
+          else { state.rpPlaying = false; syncPlayButton(); clearInterval(state.rpTimer); }
         }, 1200);
       }
     };
@@ -1751,6 +1851,16 @@
     } catch (_) {}
     if (q.get('lang') === 'en' || q.get('lang') === 'zh') state.lang = q.get('lang');
     if (q.get('theme') === 'dark' || q.get('theme') === 'light') state.theme = q.get('theme');
+
+    // 地图瓦片只是背景纹理，补上 alt 与 presentation，避免读屏念出文件名
+    new MutationObserver((records) => {
+      records.forEach((rec) => rec.addedNodes.forEach((node) => {
+        if (node.nodeType === 1 && node.classList && node.classList.contains('leaflet-tile')) {
+          node.setAttribute('alt', '');
+          node.setAttribute('role', 'presentation');
+        }
+      }));
+    }).observe(document.body, { childList: true, subtree: true });
 
     applyTheme(state.theme); applyLang(); wireEvents();
     applyMotion(savedMotion ? savedMotion === 'on' : !reducedMotion());

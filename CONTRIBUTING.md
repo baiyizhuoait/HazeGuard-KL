@@ -32,6 +32,10 @@
 | **6号** | 代价敏感阈值、可解释性与泛化评估 | `src/06_cost_thresholds.py`、`src/06_interpretability.py`、`src/06_generalization_study.py` | `models/cost_thresholds.json`、`models/all_models_benchmark.csv`、`models/loso_results.csv`、`models/seasonal_metrics.csv`、`figures/fig_perm_importance.png`、`figures/fig_pdp_wind_humidity.png`、`figures/fig_roc_high_risk.png`、`figures/fig_confusion_matrices_comparison.png` |
 | **7号** | 交互系统与示范报告总成 | `app.py`、`src/07_compile_report.py`、`src/07_m8_v2_control.py` | `reports/HazeGuard_KL_Demonstration_Report.md`、`models/metrics_m8.json`、`requirements.txt`（定稿）、`README.md`（定稿） |
 
+7 号的交互系统今年有两套产物：`app.py`（课程要求的 Streamlit 看板）与 `website/`（独立的 Web 前端）。
+两者都只读冻结产物，互不依赖；`website/` 的版本、运行方式与数据边界见 `website/README.md`。
+前端不是第二个数据源，任何指标以 `models/` 里的 json 为准，页面只负责展示。
+
 ### 报告章节归属（避免两人写同一节）
 
 | 章节 | 内容 | 谁 | 文件 |

@@ -24,6 +24,7 @@
 | §2.7 / §2.8 保序与区间 | M5 / M6、跳级、区间校准 | `reports/sec2_6_and_2_7.md` | ✅ |
 | §3 代价敏感、可解释、泛化 | M7、置换重要性、PDP、ROC、LOSO、分季度 | `reports/sec3_cost_and_explain.md` | ✅ |
 | §4 系统与演示 | 看板、提前量、校准、误差解剖、M8 对照 | `reports/sec4_system_and_demo.md` | ✅ |
+| §4 演示前端 | 实时空气 / 26 节点回放 / 全马参考，与看板共用同一批冻结产物 | `website/`、`website/README.md` | ✅ |
 | §5 Discussion / Limitations | 七条局限 + 三处负面结果 | README「已知局限」+ 各章 limitations | 🟡 需汇总 |
 | §6 Conclusion / Improvements | 结论与改进方向 | 待写 | ✗ 待写 |
 | 附录 | 分工与贡献、复现步骤、rubric 页 | `CONTRIBUTING.md`、`docs/handover/` | 🟡 |

@@ -40,7 +40,7 @@ v2.0 是在开工前写的，那时数据还是"大吉隆坡 8 个监测站"的�
 | 04 名义/平衡 RF 与提升 | 4 号 | ✅ 已并入 `main`（1e75e86） | `metrics_stage4.json`、三个 joblib |
 | 05 两种保序范式 | 5 号 | ✅ 已并入 `main`（d90db26，区间校准 f636324） | `metrics_stage5*.json`、区间记录 |
 | 06 代价敏感与可解释性 | 6 号 | ✅ 已并入 `main`（8e52e3d） | `cost_thresholds.json`、`all_models_benchmark.csv` |
-| 07 系统与报告 | 7 号（失联） | 🟡 已并入 `main`（5b77559）：看板与 §4 已交，**缺最终总报告** | `app.py`、`metrics_stage7.json`、`reports/sec4_system_and_demo.md` |
+| 07 系统与报告 | 7 号（失联） | 🟡 已并入 `main`（5b77559；前端 12-03 换版 `05cee37`）：看板、Web 前端与 §4 已交，**缺最终总报告** | `app.py`、`website/`、`metrics_stage7.json`、`reports/sec4_system_and_demo.md` |
 
 **截至 2026-11-15，`main` 含 01~07 全部模块**，合并顺序是 02 → 03 → 04 → 05 → 06 → 07。
 顺序不是形式：03 的 `git_commit` 记 02 的提交，04/05 的 `input_sha256.features_final` 记 03 的产物哈希，
@@ -48,6 +48,11 @@ v2.0 是在开工前写的，那时数据还是"大吉隆坡 8 个监测站"的�
 
 7 号（Claude）账号被封，`app.py` 与 §4 已并入且代码可运行，但最终总报告无人交付。
 这一项转由 1 号接管，见欠账 A7。
+
+交互系统有两套：Streamlit 看板（`app.py`，课程要求）与独立 Web 前端（`website/`）。
+前端原为 7 号的沉浸式版本，12-02 晚整套换成正式版（实时空气 + 交互地图 + 模型验证 +
+全马参考），v0 的资源与 `/simple/` 已删除，版本与接口说明见 `website/README.md`。
+前端只读 `assets/07/releases/<sha>/` 的冻结快照，不产生任何指标，报告数字仍以 `models/` 为准。
 
 ### 1.2 已有模型的成绩
 

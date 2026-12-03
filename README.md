@@ -174,15 +174,30 @@ M5 把顺序交给回归的连续性，M6 把顺序写进三个累积二分类�
 | 04 名义 / 平衡 RF 与提升 | 4号 | ✅ 已并入 main | M2 / M3 / M4 |
 | 05 两种保序范式 | 5号 | ✅ 已并入 main | M5 / M6、区间带、跳级误差分布 |
 | 06 代价敏感与可解释性 | 6号 | ✅ 已并入 main | M7、置换重要性、PDP、ROC、泛化实验 |
-| 07 交互系统与报告 | 7号（失联） | 🟡 已并入 main：看板与 §4 已交，**缺最终总报告** | `app.py`、`metrics_stage7.json`、`reports/sec4_system_and_demo.md` |
+| 07 交互系统与报告 | 7号（失联） | 🟡 已并入 main：看板、Web 前端与 §4 已交，**缺最终总报告** | `app.py`、`website/`、`metrics_stage7.json`、`reports/sec4_system_and_demo.md` |
 
 **当前 main 上跑得通的东西**：`verify_data` 17/17、七份报告章节、六份交接文档、
-七个模型的 joblib 与指标 json、11 列的 `all_models_benchmark.csv`、以及 Streamlit 看板。
+七个模型的 joblib 与指标 json、11 列的 `all_models_benchmark.csv`、Streamlit 看板，
+以及 `website/` 下那套独立的 Web 前端（实时空气、交互地图、模型验证回放）。
 
 **缺的一样东西**：最终总报告 `reports/HazeGuard_KL_Demonstration_Report.md`。
 原定由 7 号总成，她账号被封后无人接，现由 1 号起草，材料索引在 `docs/report_evidence_index.md`。
 看板本身代码是完整的：用 `streamlit.testing.v1.AppTest` 无头跑过，0 异常、5 个标签页、
 17 张表、8 个指标卡都渲染出来；但没有做过逐页视觉验收。
+
+### 交互系统有两套
+
+`app.py` 是课程要求里的 Streamlit 看板，逐页复现实验；`website/` 是同一批冻结产物的另一套前端，
+面向前来查空气的人：实时空气（3 个受体站点 + 地图 + 24 小时曲线）、模型验证回放（26 节点、
+M5/M6/M7 规则、90% 区间）、按需打开的全马 19 个代表点参考。
+
+```bash
+cd website && python src/07_web_preview.py --port 8765   # http://127.0.0.1:8765
+streamlit run app.py                                     # 看板仍可用，两者互不影响
+```
+
+前端只读 `assets/07/releases/<sha>/` 下的冻结快照，指纹对不上就拒绝启动，不会混用新旧结果。
+细节见 `website/README.md`。
 
 > 分工表里的"2~7 号"是仓库里的代号，提交前替换成真实姓名。
 >
@@ -241,6 +256,10 @@ python src/01_baseline_dt.py       # M1 基线（约 10 秒）
 │   ├── node_discovery.json       格点去重证据
 │   └── handover/                 交接文档
 ├── app.py                        Streamlit 看板（只读，不改任何文件）
+├── website/                      独立 Web 前端（不依赖 Streamlit）
+│   ├── assets/07/experience/     页面与静态资源：index.html / styles.css / app.js / geo-and-fallback.js
+│   ├── assets/07/releases/       冻结快照，前端只读这里
+│   └── src/07_web_preview.py     本地服务：只读产物 + 实时 CAMS，不改任何数据文件
 ├── tools/discover_nodes.py       格点发现脚本
 ├── tools/check_prose.py          报告文字自查
 ├── tools/check_merge_gate.py     合并闸门（十项）

@@ -705,7 +705,8 @@
 
   function fitLeafletBounds(animate = true) {
     if (!state.leafletMap) return;
-    state.leafletMap.fitBounds(AREAS.filter((a) => a.model !== false).map((a) => [a.lat, a.lon]), {
+    // 展示点也要纳入初始视野，否则 Hulu Langat 在地图右缘之外，只看得见城市胶囊
+    state.leafletMap.fitBounds(AREAS.map((a) => [a.lat, a.lon]), {
       paddingTopLeft: [45, 45], paddingBottomRight: [45, 45], maxZoom: 10.6,
       animate: animate && !reducedMotion(), duration: 0.8,
     });

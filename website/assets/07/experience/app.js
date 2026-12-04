@@ -4,6 +4,8 @@
   const FB = window.HG_FALLBACK || {};
   const AREAS = [
     { id: 'KL_City', zh: '吉隆坡', en: 'Kuala Lumpur', subZh: '市区 · 关联 Shah Alam / PJ', subEn: 'City · incl. Shah Alam / PJ', lat: 3.107, lon: 101.726,
+      // 往左上让一点，避免和东南侧 Hulu Langat 的气泡挤在一起
+      labelAnchor: [104, 54],
       aliases: ['kuala lumpur', 'kl', '吉隆坡', '市中心', 'batu muda', 'petaling jaya', 'pj', 'shah alam', '莎阿南'] },
     { id: 'Port_Klang', zh: '巴生港', en: 'Port Klang', subZh: '港口海岸 · 独立格点', subEn: 'Port & coast · independent grid', lat: 3.000, lon: 101.392,
       aliases: ['port klang', '巴生港', '巴生', 'klang', '港口'] },
@@ -771,7 +773,7 @@
       const marker = window.L.marker([area.lat, area.lon], {
         title: markerLabel,
         zIndexOffset: isSel ? 900 : 400,
-        icon: window.L.divIcon({ html, className: 'hg-node-wrap', iconSize: [148, 34], iconAnchor: [displayOnly ? 10 : 74, 17] }),
+        icon: window.L.divIcon({ html, className: 'hg-node-wrap', iconSize: [148, 34], iconAnchor: area.labelAnchor || [displayOnly ? 10 : 74, 17] }),
       }).addTo(state.leafletMarkers);
       marker.getElement()?.setAttribute('aria-label', markerLabel);
       marker.on('click', () => {

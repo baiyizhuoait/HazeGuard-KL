@@ -125,6 +125,21 @@ RECEPTORS = [n["id"] for n in NODES if n["role"] == "receptor"]
 COORDS = {n["id"]: (n["lat"], n["lon"]) for n in NODES}
 
 # ---------------------------------------------------------------------------
+# 展示点：只给实时页面多一个 CAMS 读数，**不进入 NODES、不参与建模与评估**
+#
+# 为什么单独列：NODES 是建模注册表，26 个格点 / 3 个受体的数字被测试、
+# 面板契约、主表与报告同时引用；把展示点混进去会连带改掉这些数字。
+# 加点的依据是 60 天逐小时序列去重（与 3 个受体比 r=0.85、MAD≈23 µg/m³），
+# 确认它是独立格点，而不是 Shah Alam / Klang 那类 r=1.000、MAD=0.00 的重复点。
+# ---------------------------------------------------------------------------
+DISPLAY_ONLY_POINTS = [
+    dict(id="Hulu_Langat", lat=3.114, lon=101.815, region="KL", role="display",
+         zh="乌鲁冷岳", en="Hulu Langat",
+         note="Selangor, south-east of the valley; CAMS reading only, no model prediction"),
+]
+DISPLAY_ONLY_IDS = [p["id"] for p in DISPLAY_ONLY_POINTS]
+
+# ---------------------------------------------------------------------------
 # 非对称代价矩阵  C[i][j] = 真实为 i、预测为 j 的代价
 # 左下三角（漏报高危）为普通误报的 8–15 倍
 # ---------------------------------------------------------------------------

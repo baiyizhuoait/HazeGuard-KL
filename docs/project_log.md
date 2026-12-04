@@ -210,3 +210,23 @@ v1 的极简页上线不到一天就被 v2 取代。v2 是完整重写的一套�
 
 验收：`pytest` 136 passed；390 视口无横向溢出；控制台 0 报错；`/api/live`、`/api/live_wind`、
 `/api/bootstrap` 均 200。已推送到 `origin/main`（`05cee37`）。
+
+## 12-04：实时页加一个“仅读数”点（A 方案）
+
+雪州 16 个候选点做了 60 天逐小时序列比对：12 个与现有受体 r=1.000、MAD=0.00（重复格点），
+只有 **Hulu Langat** 是谷内独立格点（对 KL r=0.85、MAD≈23 µg/m³）。决定只加它，且只做展示。
+
+边界先说清楚：**`NODES` 保持 26 个节点 / 3 个受体**，展示点单独放 `DISPLAY_ONLY_POINTS`。
+理由不是洁癖——26 与 3 这两个数字同时被主表、LOSO、面板契约和报告引用，注册表一动，
+改的是一整套结论，不是一个页面。
+
+1 号这轮做掉的部分：
+
+- `src/config.py` 新增 `DISPLAY_ONLY_POINTS`（Hulu Langat，`role="display"`），附去重依据；
+- `tests/test_display_points.py`：锁定注册表 26/3、展示点不与 NODES 重名、距最近注册节点 ≥5 km、
+  中英文名与口径说明齐全；前端 config 镜像检查在同步前 skip，同步后自动生效（当前 5 passed / 1 skipped）；
+- `docs/spec_A_display_point.md`：给 7 号的任务单（改哪几个文件、`AREAS` 的 13 处引用怎么过、
+  验收命令、两个已知坑）。
+
+7 号负责：前端 config 镜像、`LiveAir` 支持 `display` 角色、`/api/live` 带 `model` 标记、
+地图与区域卡区分“有预测 / 仅读数”、README 覆盖表。分支 `fix/07-display-point`。

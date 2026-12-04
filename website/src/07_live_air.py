@@ -38,13 +38,13 @@ def parse_response(payload,nodes):
         lat,lon=block.get('latitude'),block.get('longitude')
         if not isinstance(lat,(int,float)) or not isinstance(lon,(int,float)) or abs(lat-node['lat'])>1 or abs(lon-node['lon'])>1:
             raise ValueError('Returned CAMS coordinate does not match requested region')
-        parsed.append({'id':node['id'],'lat':node['lat'],'lon':node['lon'],'role':node.get('role','receptor'),
+        parsed.append({'id':node['id'],'lat':node['lat'],'lon':node['lon'],
                        'dataLat':lat,'dataLon':lon,'rows':rows})
     return parsed
 
 class LiveAir:
     def __init__(self,cache_path,nodes,thresholds,fetcher=None,clock=None,*,all_points=False):
-        self.path=Path(cache_path);self.nodes=list(nodes) if all_points else [n for n in nodes if n['role'] in ('receptor','display')];self.thresholds=thresholds
+        self.path=Path(cache_path);self.nodes=list(nodes) if all_points else [n for n in nodes if n['role']=='receptor'];self.thresholds=thresholds
         self.clock=clock or (lambda:datetime.now(timezone.utc));self.fetcher=fetcher or self.fetch
         self.lock=threading.Lock();self.cache=None;self.error=None;self.last_attempt=None
         try:
@@ -93,7 +93,7 @@ class LiveAir:
             current=by_time.get(reference.isoformat());forecast=by_time.get(future.isoformat())
             level=lambda v:bisect.bisect_right(self.thresholds,v) if v is not None else None
             regions.append({k:n[k] for k in ('id','lat','lon','dataLat','dataLon')}|
-                           {'model':n.get('role')!='display','current':current,'forecast':forecast,'currentLevel':level(current),'forecastLevel':level(forecast),
+                           {'current':current,'forecast':forecast,'currentLevel':level(current),'forecastLevel':level(forecast),
                             'hours':[r for r in n['rows'] if reference<=datetime.fromisoformat(r['time'])<=reference+timedelta(hours=24)]})
         return {'status':status,'source':SOURCE,'sourceUrl':DOC,'retrievedAt':self.cache['retrievedAt'] if self.cache else None,
                 'referenceTime':reference.isoformat(),'validTime':future.isoformat(),'ageSeconds':age,'error':self.error,

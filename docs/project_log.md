@@ -231,14 +231,5 @@ v1 的极简页上线不到一天就被 v2 取代。v2 是完整重写的一套�
 - `docs/spec_A_display_point.md`：给 7 号的任务单（改哪几个文件、`AREAS` 的 13 处引用怎么过、
   验收命令、两个已知坑）。
 
-7 号那边的分支没有推到远端，这台机器上也找不到（本地分支、stash、origin、其他克隆都查过），
-于是 1 号按任务单把前端这半边一并做了，分支 `fix/07-display-point`：
-
-- `website/src/config.py` 镜像展示点，并把 `panel_rows` 等三处旧数字对齐根目录（966,677 → 966,406）
-- `LiveAir` 接受 `display` 角色，`/api/live` 每条 region 带 `model`，`/api/bootstrap` 暴露 `displayPoints`
-- `app.js`：`AREAS` 第四条（`model:false`）、地图空心点 + “仅读数/reading”标签、
-  标签锚点下移避免与 KL 气泡重叠、定位最近点跳过展示点、`fitBounds` 留白加到 95 px
-- 区域条从固定 3 列改 `auto-fit minmax(240px)`，第四张卡用虚线边
-
-验证：`pytest` 142 passed；`/api/live` 4 条且第 4 条 `model=false`；点选第四张卡
-hero/曲线正常（11.6 µg/m³）；英文模式无中文；390 宽四张卡单列无溢出。
+7 号负责：前端 config 镜像、`LiveAir` 支持 `display` 角色、`/api/live` 带 `model` 标记、
+地图与区域卡区分“有预测 / 仅读数”、README 覆盖表。分支 `fix/07-display-point`。

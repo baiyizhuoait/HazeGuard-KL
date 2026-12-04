@@ -9,8 +9,6 @@
       aliases: ['port klang', '巴生港', '巴生', 'klang', '港口'] },
     { id: 'Sepang', zh: '雪邦', en: 'Sepang', subZh: '南部 · 关联 Putrajaya / Banting', subEn: 'South · incl. Putrajaya / Banting', lat: 2.828, lon: 101.703,
       aliases: ['sepang', '雪邦', 'putrajaya', '布城', 'banting', '万津'] },
-    { id: 'Hulu_Langat', zh: '乌鲁冷岳', en: 'Hulu Langat', subZh: '雪州东南 · 仅读数', subEn: 'SE Selangor · reading only', lat: 3.114, lon: 101.815, model: false,
-      aliases: ['hulu langat', '乌鲁冷岳', 'semenyih', '士毛月'] },
   ];
 
   const LEVELS = {
@@ -694,7 +692,7 @@
   function fitLeafletBounds(animate = true) {
     if (!state.leafletMap) return;
     state.leafletMap.fitBounds(AREAS.map((a) => [a.lat, a.lon]), {
-      paddingTopLeft: [60, 55], paddingBottomRight: [95, 55], maxZoom: 10.6,
+      paddingTopLeft: [45, 45], paddingBottomRight: [45, 45], maxZoom: 10.6,
       animate: animate && !reducedMotion(), duration: 0.8,
     });
   }
@@ -747,17 +745,11 @@
       }).addTo(state.leafletMarkers);
 
       const labelName = isZh() ? area.zh.split(' · ')[0] : area.en.split(' · ')[0];
-      const readingOnly = area.model === false;
-      const tag = readingOnly ? `<span class="hg-map-tag">${isZh() ? '仅读数' : 'reading'}</span>` : '';
-      const html = `<div class="hg-map-node ${isSel ? 'selected' : ''} ${readingOnly ? 'reading' : ''}" style="--node-color:${color};--node-glow:${glow}">
-        <span class="hg-map-dot"></span><span>${labelName}</span><span class="hg-map-val">${fmtNum(val.pm)}</span>${tag}</div>`;
+      const html = `<div class="hg-map-node ${isSel ? 'selected' : ''}" style="--node-color:${color};--node-glow:${glow}">
+        <span class="hg-map-dot"></span><span>${labelName}</span><span class="hg-map-val">${fmtNum(val.pm)}</span></div>`;
       window.L.marker([area.lat, area.lon], {
         zIndexOffset: isSel ? 900 : 400,
-        // 仅读数点与 KL 只隔约 10 km，标签下移，避免两个气泡叠在一起
-        icon: window.L.divIcon({
-          html, className: 'hg-node-wrap', iconSize: [148, 34],
-          iconAnchor: readingOnly ? [74, 44] : [74, 17],
-        }),
+        icon: window.L.divIcon({ html, className: 'hg-node-wrap', iconSize: [148, 34], iconAnchor: [74, 17] }),
       }).addTo(state.leafletMarkers).on('click', () => selectPlace(area.id));
     });
 
@@ -945,7 +937,6 @@
       state.userLoc = { lat: latitude, lon: longitude };
       let nearest = AREAS[0], bestKm = Infinity;
       for (const a of AREAS) {
-        if (a.model === false) continue;  // 仅读数的点没有模型预测，不作为定位落点
         const km = haversineKm(latitude, longitude, a.lat, a.lon);
         if (km < bestKm) { bestKm = km; nearest = a; }
       }

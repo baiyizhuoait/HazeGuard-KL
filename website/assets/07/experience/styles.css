@@ -296,7 +296,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
 /* ---------------------------------------------------------------- Region Strip */
 .region-strip {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px;
 }
 .region-card {
   text-align: left; cursor: pointer; min-height: 82px; min-width: 0;
@@ -804,4 +804,15 @@ html[data-theme="dark"] .hg-map-node {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
   .fluid-bg, .wind-stream-canvas, .loading-air { display: none; }
+}
+
+/* ------------------------------------------- 展示点（仅 CAMS 读数，无模型预测） */
+.region-card.is-reading { border-style: dashed; }
+.hg-map-node.reading .hg-map-dot {
+  width: 10px; height: 10px; background: transparent;
+  border: 1.6px dashed var(--node-color); box-sizing: border-box;
+}
+.hg-map-tag {
+  font-size: 9.5px; line-height: 1; padding: 2px 4px; border-radius: 4px;
+  border: 1px solid var(--border-strong); color: var(--muted); white-space: nowrap;
 }

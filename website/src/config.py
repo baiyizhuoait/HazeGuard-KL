@@ -124,6 +124,15 @@ NODE_IDS = [n["id"] for n in NODES]
 RECEPTORS = [n["id"] for n in NODES if n["role"] == "receptor"]
 COORDS = {n["id"]: (n["lat"], n["lon"]) for n in NODES}
 
+# 展示点：只给实时页面多一个 CAMS 读数，**不进入 NODES、不参与建模与评估**。
+# 与根目录 src/config.py 保持一致（tests/test_display_points.py 会比对两侧）。
+DISPLAY_ONLY_POINTS = [
+    dict(id="Hulu_Langat", lat=3.114, lon=101.815, region="KL", role="display",
+         zh="乌鲁冷岳", en="Hulu Langat",
+         note="Selangor, south-east of the valley; CAMS reading only, no model prediction"),
+]
+DISPLAY_ONLY_IDS = [p["id"] for p in DISPLAY_ONLY_POINTS]
+
 # ---------------------------------------------------------------------------
 # 非对称代价矩阵  C[i][j] = 真实为 i、预测为 j 的代价
 # 左下三角（漏报高危）为普通误报的 8–15 倍
@@ -151,17 +160,17 @@ RANDOM_STATE = 42
 # verify_data.py 会逐项断言；不一致 = 交付被拒绝
 # ---------------------------------------------------------------------------
 PANEL_CONTRACT = {
-    "panel_rows": 966_677,
+    "panel_rows": 966_406,
     "panel_cols": 35,
     "n_nodes": 26,
-    "receptor_train_rows": 78_102,
-    "receptor_val_rows": 16_737,
+    "receptor_train_rows": 78_093,
+    "receptor_val_rows": 16_728,
     "receptor_test_rows": 16_728,
     # 2 号按 audit_model_eligible 筛过后的可建模行数（来源：
     # models/metrics_stage2_features.json → eligibility_by_receptor_split）
     # 下游模型脚本应核对这一组，而不是上面的面板行数
-    "receptor_train_eligible_rows": 77_753,
-    "receptor_val_eligible_rows": 16_656,
+    "receptor_train_eligible_rows": 77_744,
+    "receptor_val_eligible_rows": 16_647,
     "receptor_test_eligible_rows": 16_647,
     "timestamp_dtype_prefix": "datetime64",
     "max_parquet_mb": 50.0,

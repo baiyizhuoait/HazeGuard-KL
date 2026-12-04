@@ -23,7 +23,7 @@ import urllib.request
 import numpy as np
 import pandas as pd
 
-from config import HORIZON_H, LEVEL_THRESHOLDS, NODES
+from config import DISPLAY_ONLY_IDS, DISPLAY_ONLY_POINTS, HORIZON_H, LEVEL_THRESHOLDS, NODES
 
 C = importlib.import_module("07_ui_data")
 ROOT = Path(__file__).resolve().parents[1]
@@ -96,7 +96,8 @@ class DisplayStore:
         usable = times[times == 3].index
         desired = pd.Timestamp("2026-07-15 10:00:00")
         default_time = usable[np.argmin(abs(usable - desired))]
-        return {"cities": cities, "nodes": NODES, "defaultTime": str(default_time.isoformat()),
+        return {"cities": cities, "nodes": NODES, "displayPoints": DISPLAY_ONLY_POINTS,
+                "defaultTime": str(default_time.isoformat()),
                 "horizon": HORIZON_H, "thresholds": LEVEL_THRESHOLDS, "rules": list(RULES),
                 "interval": {"version": self.interval.version, "metrics": self.interval.metrics,
                              "notices": self.interval.notices, "source": self.interval.source},
@@ -307,7 +308,10 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/malaysia":
                 return self.json_response(self.national.snapshot(force=get("refresh", "0") == "1"))
             if path == "/api/live":
-                return self.json_response(self.live.snapshot(force=get("refresh", "0") == "1"))
+                snapshot = self.live.snapshot(force=get("refresh", "0") == "1")
+                for region in snapshot["regions"]:
+                    region["model"] = region["id"] not in DISPLAY_ONLY_IDS
+                return self.json_response(snapshot)
             if path == "/api/live_wind":
                 return self.json_response(self.wind.snapshot(force=get("refresh", "0") == "1") if self.wind else {"retrievedAt": None, "vectors": []})
             if self.startup_error:
@@ -344,7 +348,8 @@ def main():
     national_nodes = [dict(id=name,lat=lat,lon=lon) for name,lat,lon in NATIONAL_POINTS]
     Handler.national = importlib.import_module("07_live_air").LiveAir(
         ROOT / "assets/07/runtime/national_cams.json", national_nodes, LEVEL_THRESHOLDS, all_points=True)
-    Handler.live = importlib.import_module("07_live_air").LiveAir(ROOT / "assets/07/runtime/latest_cams.json", NODES, LEVEL_THRESHOLDS)
+    Handler.live = importlib.import_module("07_live_air").LiveAir(
+        ROOT / "assets/07/runtime/latest_cams.json", NODES + DISPLAY_ONLY_POINTS, LEVEL_THRESHOLDS)
     Handler.wind = LiveWind(ROOT / "assets/07/runtime/latest_wind.json", NODES)
     print(f"HazeGuard-KL preview: http://{args.host}:{args.port}", flush=True)
     ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()

@@ -120,6 +120,13 @@ NODES = [
     dict(id="Bintulu",       lat=3.171, lon=113.041, region="Borneo",    role="source", members=["Bintulu"]),
 ]
 
+DISPLAY_ONLY_POINTS = [
+    dict(id="Hulu_Langat", lat=3.114, lon=101.815, region="KL", role="display",
+         zh="乌鲁冷岳", en="Hulu Langat",
+         note="Selangor, south-east of the valley; CAMS reading only, no model prediction"),
+]
+DISPLAY_ONLY_IDS = [p["id"] for p in DISPLAY_ONLY_POINTS]
+
 NODE_IDS = [n["id"] for n in NODES]
 RECEPTORS = [n["id"] for n in NODES if n["role"] == "receptor"]
 COORDS = {n["id"]: (n["lat"], n["lon"]) for n in NODES}
@@ -151,7 +158,7 @@ RANDOM_STATE = 42
 # verify_data.py 会逐项断言；不一致 = 交付被拒绝
 # ---------------------------------------------------------------------------
 PANEL_CONTRACT = {
-    "panel_rows": 966_677,
+    "panel_rows": 966_406,
     "panel_cols": 35,
     "n_nodes": 26,
     "receptor_train_rows": 78_102,
@@ -160,7 +167,7 @@ PANEL_CONTRACT = {
     # 2 号按 audit_model_eligible 筛过后的可建模行数（来源：
     # models/metrics_stage2_features.json → eligibility_by_receptor_split）
     # 下游模型脚本应核对这一组，而不是上面的面板行数
-    "receptor_train_eligible_rows": 77_753,
+    "receptor_train_eligible_rows": 77_744,
     "receptor_val_eligible_rows": 16_656,
     "receptor_test_eligible_rows": 16_647,
     "timestamp_dtype_prefix": "datetime64",

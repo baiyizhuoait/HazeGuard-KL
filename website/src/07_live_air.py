@@ -44,7 +44,9 @@ def parse_response(payload,nodes):
 
 class LiveAir:
     def __init__(self,cache_path,nodes,thresholds,fetcher=None,clock=None,*,all_points=False):
-        self.path=Path(cache_path);self.nodes=list(nodes) if all_points else [n for n in nodes if n['role']=='receptor'];self.thresholds=thresholds
+        self.path = Path(cache_path)
+        self.nodes = list(nodes) if all_points else [n for n in nodes if n['role'] in ('receptor', 'display')]
+        self.thresholds = thresholds
         self.clock=clock or (lambda:datetime.now(timezone.utc));self.fetcher=fetcher or self.fetch
         self.lock=threading.Lock();self.cache=None;self.error=None;self.last_attempt=None
         try:

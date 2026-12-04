@@ -9,6 +9,8 @@
       aliases: ['port klang', '巴生港', '巴生', 'klang', '港口'] },
     { id: 'Sepang', zh: '雪邦', en: 'Sepang', subZh: '南部 · 关联 Putrajaya / Banting', subEn: 'South · incl. Putrajaya / Banting', lat: 2.828, lon: 101.703,
       aliases: ['sepang', '雪邦', 'putrajaya', '布城', 'banting', '万津'] },
+    { id: 'Hulu_Langat', zh: '乌鲁冷岳', en: 'Hulu Langat', subZh: '雪州东南 · 仅读数', subEn: 'SE Selangor · reading only',
+      lat: 3.114, lon: 101.815, model: false, aliases: ['hulu langat', '乌鲁冷岳', '加影东', 'semenyih'] },
   ];
 
   const LEVELS = {
@@ -63,7 +65,7 @@
       themeToggle: '切换浅色 / 深色',
       toolbarLabel: '搜索地点与出发时间',
       searchAria: '搜索支持的地点',
-      searchPlaceholder: '搜索地点：吉隆坡、Batu Muda、Shah Alam、雪邦、布城…',
+      searchPlaceholder: '搜索地点：吉隆坡、巴生港、雪邦、乌鲁冷岳…',
       locateAria: '定位我',
       departureAria: '选择计划出发时段',
       regionLabel: '选择监测区域',
@@ -122,6 +124,12 @@
       mapPlus3: '+3h 预测',
       mapScrub: '随曲线',
       mapFit: '总览三区',
+      modelReceptor: '团队模型受体',
+      readingOnly: '仅 CAMS 读数',
+      displayModelNote: '团队模型仅预测吉隆坡、巴生港和雪邦。',
+      displayCurveTitle: '未来 24 小时 CAMS PM2.5 走势',
+      liveReadingUnavailable: '暂无该点 CAMS 读数',
+      huluLangat: '乌鲁冷岳',
       curveTitle: '未来 24 小时 PM2.5 走势',
       curveHint: '拖动下方滑块或划过曲线查看逐小时读数，绿色阴影带标出最佳 3h 窗口',
       kpiPeak: '24h 峰值',
@@ -175,7 +183,7 @@
       themeToggle: 'Switch light or dark theme',
       toolbarLabel: 'Search place and departure time',
       searchAria: 'Search supported places',
-      searchPlaceholder: 'Search place: KL, Batu Muda, Shah Alam, Sepang, Putrajaya…',
+      searchPlaceholder: 'Search place: KL, Port Klang, Sepang, Hulu Langat…',
       locateAria: 'Locate me',
       departureAria: 'Choose planned departure window',
       regionLabel: 'Choose a monitoring area',
@@ -234,6 +242,12 @@
       mapPlus3: '+3h Forecast',
       mapScrub: 'Sync Curve',
       mapFit: 'Fit 3 Areas',
+      modelReceptor: 'Team model receptor',
+      readingOnly: 'CAMS reading only',
+      displayModelNote: 'The team model covers KL City, Port Klang, and Sepang.',
+      displayCurveTitle: 'Next 24 Hours of CAMS PM2.5',
+      liveReadingUnavailable: 'No CAMS readings available for this location',
+      huluLangat: 'Hulu Langat',
       curveTitle: 'Next 24-Hour PM2.5 Trajectory',
       curveHint: 'Drag the slider or hover the curve to inspect each hour; shaded band marks the cleanest 3 h window',
       kpiPeak: '24h Peak',
@@ -691,7 +705,7 @@
 
   function fitLeafletBounds(animate = true) {
     if (!state.leafletMap) return;
-    state.leafletMap.fitBounds(AREAS.map((a) => [a.lat, a.lon]), {
+    state.leafletMap.fitBounds(AREAS.filter((a) => a.model !== false).map((a) => [a.lat, a.lon]), {
       paddingTopLeft: [45, 45], paddingBottomRight: [45, 45], maxZoom: 10.6,
       animate: animate && !reducedMotion(), duration: 0.8,
     });
@@ -719,6 +733,7 @@
 
     const map = state.leafletMap;
     if (!map || !state.leafletMarkers) return;
+    map.closePopup();
     state.leafletMarkers.clearLayers();
 
     if (state.geoLayer) {
@@ -739,18 +754,33 @@
       const glow = val.lv != null ? LEVEL_GLOWS[lv] : 'transparent';
       const isSel = state.area === area.id;
 
-      window.L.circle([area.lat, area.lon], {
-        radius: isSel ? 12500 : 9000, color, weight: isSel ? 1.5 : 0.8,
-        opacity: isSel ? 0.55 : 0.25, fillColor: color, fillOpacity: isSel ? 0.18 : 0.08, interactive: false,
-      }).addTo(state.leafletMarkers);
+      const displayOnly = (r?.model ?? area.model) === false;
+      if (!displayOnly) {
+        window.L.circle([area.lat, area.lon], {
+          radius: isSel ? 12500 : 9000, color, weight: isSel ? 1.5 : 0.8,
+          opacity: isSel ? 0.55 : 0.25, fillColor: color, fillOpacity: isSel ? 0.18 : 0.08, interactive: false,
+        }).addTo(state.leafletMarkers);
+      }
 
       const labelName = isZh() ? area.zh.split(' · ')[0] : area.en.split(' · ')[0];
-      const html = `<div class="hg-map-node ${isSel ? 'selected' : ''}" style="--node-color:${color};--node-glow:${glow}">
+      const readingOnly = I18N[state.lang].readingOnly;
+      const markerLabel = displayOnly ? `${labelName} · ${readingOnly}` : labelName;
+      const html = `<div class="hg-map-node ${isSel ? 'selected' : ''} ${displayOnly ? 'reading-only' : ''}" style="--node-color:${color};--node-glow:${glow}">
         <span class="hg-map-dot"></span><span>${labelName}</span><span class="hg-map-val">${fmtNum(val.pm)}</span></div>`;
-      window.L.marker([area.lat, area.lon], {
+      const marker = window.L.marker([area.lat, area.lon], {
+        title: markerLabel,
         zIndexOffset: isSel ? 900 : 400,
-        icon: window.L.divIcon({ html, className: 'hg-node-wrap', iconSize: [148, 34], iconAnchor: [74, 17] }),
-      }).addTo(state.leafletMarkers).on('click', () => selectPlace(area.id));
+        icon: window.L.divIcon({ html, className: 'hg-node-wrap', iconSize: [148, 34], iconAnchor: [displayOnly ? 10 : 74, 17] }),
+      }).addTo(state.leafletMarkers);
+      marker.getElement()?.setAttribute('aria-label', markerLabel);
+      marker.on('click', () => {
+        selectPlace(area.id);
+        if (displayOnly) {
+          const sample = regionValueAtOffset(r, getMapHourOffset());
+          window.L.popup({ autoPan: false }).setLatLng([area.lat, area.lon])
+            .setContent(`${markerLabel}<br>${fmtNum(sample.pm)} µg/m³`).openOn(map);
+        }
+      });
     });
 
     if (state.userMarker) { map.removeLayer(state.userMarker); state.userMarker = null; }
@@ -863,21 +893,33 @@
       const col = LEVEL_HEX[val.lv ?? 0];
       const isSel = state.area === area.id;
       const lbl = isZh() ? area.zh.split(' · ')[0] : area.en.split(' · ')[0];
-      return `<g class="fb-node" data-fb-area="${area.id}" style="cursor:pointer">
-        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 5.2 : 3.5}" fill="${col}" opacity="0.22"/>
-        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 2.1 : 1.5}" fill="${col}" stroke="#fff" stroke-width="0.5"/>
-        <text x="${(cx + 2.8).toFixed(1)}" y="${(cy + 0.9).toFixed(1)}" font-size="2.6" font-weight="700" fill="var(--ink)">${lbl} ${fmtNum(val.pm)}</text>
+      const displayOnly = area.model === false;
+      const markerLabel = displayOnly ? `${lbl} · ${I18N[state.lang].readingOnly}` : lbl;
+      return `<g class="fb-node" data-fb-area="${area.id}" role="button" tabindex="0" aria-label="${markerLabel}" style="cursor:pointer">
+        <title>${markerLabel}</title>
+        ${displayOnly ? '' : `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 5.2 : 3.5}" fill="${col}" opacity="0.22"/>`}
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 2.1 : 1.5}" fill="${displayOnly ? 'none' : col}" stroke="${displayOnly ? col : '#fff'}" stroke-width="${displayOnly ? 0.8 : 0.5}"/>
+        <text x="${(cx + 2.8).toFixed(1)}" y="${(cy + (displayOnly ? -2.8 : 0.9)).toFixed(1)}" font-size="2.6" font-weight="700" fill="var(--ink)">${lbl} ${fmtNum(val.pm)}</text>
       </g>`;
     }).join('');
 
     host.innerHTML = `<svg viewBox="186 105 56 54" preserveAspectRatio="xMidYMid slice">
       <g fill="${landCol}" stroke="${landStroke}" stroke-width="0.35">${paths.map((d) => `<path d="${d}"/>`).join('')}</g>
       ${nodesHtml}</svg>`;
-    host.querySelectorAll('.fb-node').forEach((g) => { g.onclick = () => selectPlace(g.dataset.fbArea); });
+    host.querySelectorAll('.fb-node').forEach((g) => {
+      g.onclick = () => selectPlace(g.dataset.fbArea);
+      g.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectPlace(g.dataset.fbArea);
+        }
+      };
+    });
   }
 
   function selectPlace(placeId) {
     const areaId = AREAS.some((a) => a.id === placeId) ? placeId : 'KL_City';
+    state.leafletMap?.closePopup();
     state.placeFocus = areaId;
     state.area = areaId;
     state.displayName = null;
@@ -897,15 +939,19 @@
     for (const a of AREAS) {
       const m = a.aliases.find((x) => x.includes(q));
       // 英文模式下不把中文别名回显出来
-      if (m) hits.push({ id: a.id, label: (!isZh() && /[\u4e00-\u9fff]/.test(m)) ? a.en : m, sub: isZh() ? `${a.zh} · 区域格点` : `${a.en} · Regional grid` });
+      if (m) {
+        const kind = a.model === false ? I18N[state.lang].readingOnly : (isZh() ? '区域格点' : 'Regional grid');
+        hits.push({ id: a.id, label: (!isZh() && /[\u4e00-\u9fff]/.test(m)) ? a.en : m,
+          sub: `${isZh() ? a.zh : a.en} · ${kind}` });
+      }
     }
     box.hidden = false;
     box.replaceChildren();
     if (!hits.length) {
       const p = document.createElement('p');
       p.textContent = isZh()
-        ? '未匹配到已核实区域。支持吉隆坡（含 Batu Muda / PJ / Shah Alam）、巴生港、雪邦（含 Putrajaya / Banting）。'
-        : 'No verified region match. Try Kuala Lumpur, Batu Muda, Shah Alam, Port Klang, Sepang, or Putrajaya.';
+        ? '未匹配到已核实区域。支持吉隆坡（含 Batu Muda / PJ / Shah Alam）、巴生港、雪邦（含 Putrajaya / Banting）、乌鲁冷岳。'
+        : 'No verified region match. Try Kuala Lumpur, Batu Muda, Shah Alam, Port Klang, Sepang, Putrajaya, or Hulu Langat.';
       box.appendChild(p);
       return;
     }
@@ -937,6 +983,7 @@
       state.userLoc = { lat: latitude, lon: longitude };
       let nearest = AREAS[0], bestKm = Infinity;
       for (const a of AREAS) {
+        if (a.model === false) continue;
         const km = haversineKm(latitude, longitude, a.lat, a.lon);
         if (km < bestKm) { bestKm = km; nearest = a; }
       }
@@ -982,7 +1029,8 @@
     $$('[data-i18n-html]').forEach((el) => { const k = el.dataset.i18nHtml; if (dict[k]) el.innerHTML = dict[k]; });
     $('#bounds-modal-body').innerHTML = [dict.boundsP1, dict.boundsP2, dict.boundsP3, dict.boundsP4].map((p) => `<p>${p}</p>`).join('');
     $('#btn-lang').textContent = isZh() ? 'EN' : 'ZH';
-    $('#place-search').placeholder = isZh() ? '搜索地点：吉隆坡、Batu Muda、Shah Alam、雪邦、布城…' : 'Search place: KL, Batu Muda, Shah Alam, Sepang, Putrajaya…';
+    $('#place-search').placeholder = dict.searchPlaceholder;
+    state.leafletMap?.closePopup();
     $$('[data-i18n-aria]').forEach((el) => { const v = dict[el.dataset.i18nAria]; if (v) el.setAttribute('aria-label', v); });
     $$('[data-i18n-title]').forEach((el) => { const v = dict[el.dataset.i18nTitle]; if (v) el.title = v; });
     $$('[data-i18n-ph]').forEach((el) => { const v = dict[el.dataset.i18nPh]; if (v) el.placeholder = v; });
@@ -996,6 +1044,10 @@
       const sEl = document.querySelector(`[data-area-sub="${a.id}"]`);
       if (nEl) nEl.textContent = isZh() ? a.zh : a.en;
       if (sEl) sEl.textContent = isZh() ? a.subZh : a.subEn;
+      if (a.model === false) {
+        const card = document.querySelector(`.region-card[data-area="${a.id}"]`);
+        card?.setAttribute('aria-label', `${isZh() ? a.zh : a.en} · ${dict.readingOnly}`);
+      }
     });
     $$('.pill-tab').forEach((btn) => {
       const p = PERSONAS.find((x) => x.id === btn.dataset.persona);
@@ -1046,7 +1098,7 @@
         if (ms >= refMs && ms <= refMs + 24 * 3600000) rows.push({ time: tIso, pm: vals[i] });
       }
       const cur = rows[0]?.pm ?? null, fut = rows[3]?.pm ?? null;
-      return { id: area.id, lat: area.lat, lon: area.lon, dataLat: blk.latitude, dataLon: blk.longitude,
+      return { id: area.id, model: area.model !== false, lat: area.lat, lon: area.lon, dataLat: blk.latitude, dataLon: blk.longitude,
         current: cur, forecast: fut, currentLevel: levelOf(cur), forecastLevel: levelOf(fut), hours: rows };
     });
     return { status: 'fresh', source: 'Open-Meteo / CAMS (direct)', retrievedAt: new Date().toISOString(),
@@ -1115,7 +1167,7 @@
     renderLiveChart();
     paintLiveMap();
     renderTrustStrip();
-    const v = state.windVectors.find((x) => x.id === state.area) || state.windVectors[0];
+    const v = state.windVectors.find((x) => x.id === state.area);
     $('#map-wind-text').textContent = (v && Number.isFinite(v.windSpeed))
       ? (isZh() ? `10m 风速 ${v.windSpeed.toFixed(1)} m/s · CAMS 45 km` : `10m wind ${v.windSpeed.toFixed(1)} m/s · CAMS 45 km`)
       : (isZh() ? '10m 轻风流场 · CAMS 45 km' : '10m wind flow · CAMS 45 km');
@@ -1181,7 +1233,9 @@
     $('#hero-area-label').textContent = off === 0
       ? (isZh() ? `${label} · 当前 PM2.5` : `${label} · PM2.5 Now`)
       : (isZh() ? `${label} · +${off}h 出发预报` : `${label} · +${off}h Departure`);
-    if (!r) return;
+    const displayOnly = meta.model === false;
+    $('#hero-card').classList.toggle('reading-only', displayOnly);
+    if (displayOnly) $('#hero-area-label').textContent += ` · ${I18N[state.lang].readingOnly}`;
 
     const dep = regionValueAtOffset(r, off);
     const fut = regionValueAtOffset(r, off + 3);
@@ -1192,7 +1246,7 @@
     $('#hero-pm').textContent = fmtNum(dep.pm);
     const pill = $('#hero-level-pill');
     pill.dataset.level = String(lv);
-    pill.textContent = levelText(lv);
+    pill.textContent = levelText(dep.lv);
 
     const capped = Math.max(0, Math.min(dep.pm ?? 0, 80));
     $('#gauge-pin').style.left = `${(capped / 80) * 100}%`;
@@ -1205,7 +1259,7 @@
     $('#horizon-pm').textContent = fmtNum(fut.pm);
     const hLvEl = $('#horizon-level');
     hLvEl.dataset.level = String(fut.lv ?? 0);
-    hLvEl.textContent = levelText(fut.lv ?? 0);
+    hLvEl.textContent = levelText(fut.lv);
 
     const deltaEl = $('#horizon-delta');
     if (dep.pm != null && fut.pm != null) {
@@ -1216,6 +1270,8 @@
     } else { deltaEl.dataset.dir = 'flat'; deltaEl.textContent = '—'; }
 
     $('#hero-stamp').textContent = dep.time ? `${fmtDateShort(dep.time)} MYT` : '—';
+
+    if (displayOnly) return;
 
     // Windows
     const pts = ((r && r.hours) || []).map((h) => ({ t: new Date(h.time), v: h.pm })).filter((p) => Number.isFinite(p.v));
@@ -1270,6 +1326,7 @@
       $('#compare-copy').textContent = isZh() ? '两地位于同一监测区域，请选择其他区域对比。' : 'Origin and destination share the same regional grid.';
       return;
     }
+    $('#compare-copy').textContent = '—';
     if (origVal.pm != null && destVal.pm != null) {
       const diff = destVal.pm - origVal.pm;
       $('#compare-copy').textContent = isZh()
@@ -1283,7 +1340,16 @@
     const pts = ((r && r.hours) || []).map((h) => ({ t: new Date(h.time), v: h.pm })).filter((p) => Number.isFinite(p.v));
     state.pts = pts; state.cursor = state.departureOffset; state.pinned = false; state.pinnedIdx = 0;
     $('#live-chart-tip').hidden = true;
-    if (pts.length < 2) { host.innerHTML = `<p style="color:var(--muted)">—</p>`; return; }
+    const displayOnly = areaMeta(state.area).model === false;
+    const dict = I18N[state.lang];
+    $('#live-curve-title').textContent = displayOnly ? dict.displayCurveTitle : dict.curveTitle;
+    const scrubber = $('#live-scrubber');
+    if (scrubber) scrubber.disabled = pts.length < 2;
+    if (pts.length < 2) {
+      host.textContent = dict.liveReadingUnavailable;
+      for (const id of ['kpi-peak', 'kpi-peak-at', 'kpi-mean', 'kpi-over', 'kpi-over-unit']) $(`#${id}`).textContent = '—';
+      return;
+    }
 
     let peak = pts[0]; for (const p of pts) if (p.v > peak.v) peak = p;
     const mean = pts.reduce((s, p) => s + p.v, 0) / pts.length;
@@ -1422,6 +1488,17 @@
       $('#trust-grid-v').textContent = isZh() ? `~${scale} km 格点 · 距中心 ${km.toFixed(1)} km` : `~${scale} km cell · ${km.toFixed(1)} km offset`;
       $('#trust-grid-p').textContent = isZh() ? `来自 Open-Meteo / CAMS 模式格点（${mins} 分钟前获取），非地面单点仪器。` : `Open-Meteo / CAMS grid cell (${mins}m ago); not a roadside monitor.`;
     }
+    if (!r) {
+      $('#trust-grid-v').textContent = '—';
+      $('#trust-grid-p').textContent = I18N[state.lang].liveReadingUnavailable;
+    }
+    if (areaMeta(state.area).model === false) {
+      $('#trust-model-v').textContent = I18N[state.lang].readingOnly;
+      $('#trust-model-p').textContent = I18N[state.lang].displayModelNote;
+      return;
+    }
+    $('#trust-model-v').textContent = '—';
+    $('#trust-model-p').textContent = '—';
     const metrics = state.boot?.interval?.metrics?.test, nodeM = metrics?.by_node?.[state.area] || metrics?.overall;
     if (nodeM) {
       $('#trust-model-v').textContent = isZh()

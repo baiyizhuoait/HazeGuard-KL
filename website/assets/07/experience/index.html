@@ -132,7 +132,7 @@
         </div>
       </div>
 
-      <!-- 3-Region Touch Selector Cards -->
+      <!-- Region Touch Selector Cards -->
       <section class="region-strip" role="tablist" aria-label="选择监测区域" data-i18n-aria="regionLabel">
         <button class="region-card glass-panel active" role="tab" aria-selected="true" data-area="KL_City">
           <div class="rc-top">
@@ -173,6 +173,20 @@
           <div class="rc-bottom">
             <div class="rc-now"><b id="rc-pm-Sepang">—</b><span>µg/m³</span></div>
             <div class="rc-next" id="rc-next-Sepang">+3h —</div>
+          </div>
+        </button>
+
+        <button class="region-card glass-panel reading-only" role="tab" aria-selected="false" data-area="Hulu_Langat">
+          <div class="rc-top">
+            <div>
+              <span class="rc-name" data-area-name="Hulu_Langat"></span>
+              <span class="rc-sub" data-area-sub="Hulu_Langat"></span>
+            </div>
+            <span class="rc-badge" id="rc-badge-Hulu_Langat" data-level="0">—</span>
+          </div>
+          <div class="rc-bottom">
+            <div class="rc-now"><b id="rc-pm-Hulu_Langat">—</b><span>µg/m³</span></div>
+            <div class="rc-next" id="rc-next-Hulu_Langat">+3h —</div>
           </div>
         </button>
       </section>
@@ -309,11 +323,16 @@
               <button type="button" class="qcity-btn active" data-map-jump="KL_City">KL</button>
               <button type="button" class="qcity-btn" data-map-jump="Port_Klang">Port Klang</button>
               <button type="button" class="qcity-btn" data-map-jump="Sepang">Sepang</button>
+              <button type="button" class="qcity-btn" data-map-jump="Hulu_Langat" data-i18n="huluLangat" data-i18n-title="readingOnly"></button>
             </div>
             <div class="map-meta-right">
               <span id="map-wind-text">10m 轻风示意</span>
               <span class="map-clock-tag" id="map-time-readout">—</span>
             </div>
+          </div>
+          <div class="live-point-legend">
+            <span><i class="live-point-dot" aria-hidden="true"></i><span data-i18n="modelReceptor"></span></span>
+            <span><i class="live-point-dot hollow" aria-hidden="true"></i><span data-i18n="readingOnly"></span></span>
           </div>
         </article>
       </div>
@@ -322,7 +341,7 @@
       <article class="glass-panel chart-card">
         <div class="chart-top">
           <div>
-            <h2 data-i18n="curveTitle">未来 24 小时 PM2.5 走势</h2>
+            <h2 id="live-curve-title" data-i18n="curveTitle">未来 24 小时 PM2.5 走势</h2>
             <p class="chart-caption" data-i18n="curveHint">拖动下方滑块或划过曲线查看逐小时读数，绿色阴影带标出最佳 3h 窗口</p>
           </div>
           <div class="kpi-row">

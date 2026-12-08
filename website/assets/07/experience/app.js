@@ -346,6 +346,8 @@
     mapTimeMode: 'now',
     userLoc: null,
     boot: FB.boot || null,
+    // 历史模型统计来自哪里：'snapshot' 是内置演示数据，'api' 是后端 /api/bootstrap
+    bootSource: 'snapshot',
     details: FB.details || null,
     pts: [],
     geom: null,
@@ -1182,20 +1184,26 @@
     const minDelay = veilToken ? new Promise((r) => setTimeout(r, force ? 680 : 880)) : Promise.resolve();
     let loaded = false;
     try {
-      const [liveRes, bootRes, windRes] = await Promise.all([
-        fetch('/api/live' + (force ? '?refresh=1' : ''), { cache: 'no-store' }),
-        state.boot ? Promise.resolve(null) : fetch('/api/bootstrap', { cache: 'no-store' }).catch(() => null),
-        fetch('/api/live_wind' + (force ? '?refresh=1' : ''), { cache: 'no-store' }).catch(() => null),
-      ]);
-      if (liveRes.ok) {
+      // 三件事各自独立成败：外部空气断了，本地模型统计仍要能读到。
+      // 内置快照只负责首屏，首次加载必须取一次 /api/bootstrap（除非已经取过）。
+      const bootTask = state.bootSource === 'api'
+        ? Promise.resolve(null)
+        : fetch('/api/bootstrap', { cache: 'no-store' })
+            .then((res) => (res.ok ? res.json() : null))
+            .catch(() => null);
+      const liveTask = fetch('/api/live' + (force ? '?refresh=1' : ''), { cache: 'no-store' })
+        .catch(() => null);
+      const windTask = fetch('/api/live_wind' + (force ? '?refresh=1' : ''), { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null);
+
+      const [liveRes, bootData, wind] = await Promise.all([liveTask, bootTask, windTask]);
+      if (bootData) { state.boot = bootData; state.bootSource = 'api'; }
+      if (liveRes && liveRes.ok) {
         const d = await liveRes.json();
         if (d && Array.isArray(d.regions) && d.regions.length > 0) { state.live = d; state.liveSource = 'api'; loaded = true; }
       }
-      if (bootRes && bootRes.ok) state.boot = await bootRes.json();
-      if (windRes && windRes.ok) {
-        const w = await windRes.json();
-        if (w?.vectors?.length) state.windVectors = w.vectors;
-      }
+      if (wind?.vectors?.length) state.windVectors = wind.vectors;
     } catch (_) {}
 
     if (!loaded) {
@@ -1603,9 +1611,27 @@
     const r = regionById(state.area);
     if (r && state.live) {
       const km = haversineKm(r.lat, r.lon, r.dataLat ?? r.lat, r.dataLon ?? r.lon);
-      const scale = state.live.nativeScaleKm || 45, mins = Math.max(0, Math.round((state.live.ageSeconds || 0) / 60));
-      $('#trust-grid-v').textContent = isZh() ? `~${scale} km 格点 · 距中心 ${km.toFixed(1)} km` : `~${scale} km cell · ${km.toFixed(1)} km offset`;
-      $('#trust-grid-p').textContent = isZh() ? `来自 Open-Meteo / CAMS 模式格点（${mins} 分钟前获取），非地面单点仪器。` : `Open-Meteo / CAMS grid cell (${mins}m ago); not a roadside monitor.`;
+      const scale = state.live.nativeScaleKm || 45;
+      const age = Number.isFinite(state.live.ageSeconds) ? state.live.ageSeconds : null;
+      const mins = age == null ? null : Math.max(0, Math.round(age / 60));
+      $('#trust-grid-v').textContent = isZh()
+        ? `~${scale} km 格点 · 距中心 ${km.toFixed(1)} km`
+        : `~${scale} km cell · ${km.toFixed(1)} km offset`;
+      if (state.liveSource === 'snapshot') {
+        // 快照里的 ageSeconds 是"生成那一刻"的年龄，不能拿来当"多久前获取"
+        const when = fmtDateShort(state.live.referenceTime);
+        $('#trust-grid-p').textContent = isZh()
+          ? `来自 Open-Meteo / CAMS 模式格点（内置快照 · ${when} MYT），非地面单点仪器。`
+          : `Open-Meteo / CAMS grid point (built-in snapshot · ${when} MYT); not a roadside monitor.`;
+      } else if (mins == null) {
+        $('#trust-grid-p').textContent = isZh()
+          ? '来自 Open-Meteo / CAMS 模式格点（获取时间未知），非地面单点仪器。'
+          : 'Open-Meteo / CAMS grid point (retrieval time unknown); not a roadside monitor.';
+      } else {
+        $('#trust-grid-p').textContent = isZh()
+          ? `来自 Open-Meteo / CAMS 模式格点（${mins} 分钟前获取），非地面单点仪器。`
+          : `Open-Meteo / CAMS grid point (${mins}m ago); not a roadside monitor.`;
+      }
     }
     if (!r) {
       $('#trust-grid-v').textContent = '—';
@@ -1616,17 +1642,35 @@
       $('#trust-model-p').textContent = I18N[state.lang].displayModelNote;
       return;
     }
-    $('#trust-model-v').textContent = '—';
-    $('#trust-model-p').textContent = '—';
-    const metrics = state.boot?.interval?.metrics?.test, nodeM = metrics?.by_node?.[state.area] || metrics?.overall;
-    if (nodeM) {
+
+    // 区间版本决定取哪一组记录：fixed 用 calibrated 子项，adaptive 直接用节点/总体记录。
+    // 本区与总体必须来自同一版本，否则会出现"总体 88.1%、括号里却是本站 n"这种错配。
+    const interval = state.boot?.interval;
+    const metrics = interval?.metrics?.test;
+    const nodeRecord = metrics?.by_node?.[state.area];
+    const local = interval?.version === 'fixed' ? nodeRecord?.calibrated : nodeRecord;
+    const overall = interval?.version === 'fixed' ? metrics?.calibrated : metrics?.overall;
+    const builtin = state.bootSource !== 'api';
+    const pct = (value) => (Number.isFinite(value) ? (value * 100).toFixed(1) : null);
+    const localPct = pct(local?.PICP);
+    const localWidth = Number.isFinite(local?.MPIW) ? Number(local.MPIW).toFixed(1) : null;
+
+    if (localPct == null) {
+      $('#trust-model-v').textContent = isZh() ? '本区暂无区间统计' : 'No per-site interval statistics';
+    } else {
       $('#trust-model-v').textContent = isZh()
-        ? `本区 90% 区间实测覆盖 ${(nodeM.PICP * 100).toFixed(1)}% (宽 ${nodeM.MPIW.toFixed(1)} µg/m³)`
-        : `90% interval covers ${(nodeM.PICP * 100).toFixed(1)}% here (width ${nodeM.MPIW.toFixed(1)})`;
-      $('#trust-model-p').textContent = isZh()
-        ? `2026 测试集总体覆盖 ${(metrics.overall.PICP * 100).toFixed(1)}%（n=${nodeM.n_samples.toLocaleString()}）。注：此为团队 M5 历史回测性能，与上方外部 CAMS 实时流独立。`
-        : `Overall test PICP ${(metrics.overall.PICP * 100).toFixed(1)}% (n=${nodeM.n_samples.toLocaleString()}). Separate from live CAMS feed.`;
+        ? `本区 90% 区间实测覆盖 ${localPct}%${localWidth ? ` (宽 ${localWidth} µg/m³)` : ''}`
+        : `90% interval covers ${localPct}% here${localWidth ? ` (width ${localWidth})` : ''}`;
     }
+
+    const overallPct = pct(overall?.PICP);
+    const nText = Number.isFinite(overall?.n_samples) ? Number(overall.n_samples).toLocaleString() : '—';
+    const suffix = builtin ? (isZh() ? ' · 内置历史样本' : ' · built-in sample') : '';
+    $('#trust-model-p').textContent = overallPct == null
+      ? (isZh() ? '总体区间统计暂缺。' : 'Overall interval statistics unavailable.')
+      : (isZh()
+        ? `2026 测试集总体覆盖 ${overallPct}%（n=${nText}）${suffix}。注：此为团队 M5 历史回测性能，与上方外部 CAMS 实时流独立。`
+        : `Overall test PICP ${overallPct}% (n=${nText})${suffix}. Separate from live CAMS feed.`);
   }
 
   // ------------------------------------------------------------------ 7. VIEW 2: MALAYSIA NATIONWIDE

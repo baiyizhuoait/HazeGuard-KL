@@ -215,3 +215,72 @@ test('local replay API serves distinct splits and the mixed benchmark displays f
   await page.locator('#btn-lang').click();
   await expectText(page, '#bench-version-note', 'M8 is a historical baseline');
 });
+
+test('bootstrap honours the fixed-width interval version instead of the built-in snapshot', async (t) => {
+  const page = await browserTest(t);
+  await liveFixture(page, [
+    region('KL_City', [['10:00', 22], ['11:00', 21]]),
+  ]);
+  // 后端选固定宽度区间时，本区与总体都必须取 calibrated 记录（75.3 / 83.3 / 16,647）。
+  const boot = await (await page.request.get(`${base}/api/bootstrap`)).json();
+  boot.interval = {
+    ...boot.interval,
+    version: 'fixed',
+    metrics: {
+      ...boot.interval.metrics,
+      test: {
+        by_node: {
+          KL_City: { calibrated: { PICP: 0.7527482429266534, MPIW: 27.38674540845643, n_samples: 5549 } },
+        },
+        calibrated: { PICP: 0.8329428725896558, MPIW: 27.207686745897306, n_samples: 16647 },
+      },
+    },
+  };
+  await page.route('**/api/bootstrap*', (route) => route.fulfill({ json: boot }));
+
+  await page.goto(base, { waitUntil: 'domcontentloaded' });
+  await page.locator('#loading-veil').waitFor({ state: 'hidden' });
+
+  await expectText(page, '#trust-model-v', '75.3%');
+  await expectText(page, '#trust-model-p', '83.3%');
+  await expectText(page, '#trust-model-p', '16,647');
+  const overall = await page.locator('#trust-model-p').textContent();
+  assert.ok(!overall.includes('88.1%'), `fixed 版本不应出现自适应区间的 88.1%：${overall}`);
+  await screenshot(page, 'trust-strip-fixed-interval.png');
+});
+
+test('offline snapshot keeps the local bootstrap statistics and reports the snapshot time', async (t) => {
+  const page = await browserTest(t);
+  await page.route('**/api/live', (route) => route.fulfill({ status: 503, body: '' }));
+  await page.route('**/api/live_wind*', (route) => route.fulfill({ json: { vectors: [] } }));
+  await page.route('https://air-quality-api.open-meteo.com/**', (route) => route.abort('failed'));
+  // 用一组只可能来自后端的数字，验证实时空气断线后 bootstrap 仍然生效。
+  const boot = await (await page.request.get(`${base}/api/bootstrap`)).json();
+  boot.interval = {
+    ...boot.interval,
+    version: 'adaptive',
+    metrics: {
+      ...boot.interval.metrics,
+      test: {
+        by_node: { KL_City: { PICP: 0.1234, MPIW: 20.5, n_samples: 111 } },
+        overall: { PICP: 0.4321, MPIW: 21.5, n_samples: 2222 },
+      },
+    },
+  };
+  await page.route('**/api/bootstrap*', (route) => route.fulfill({ json: boot }));
+
+  await page.goto(base, { waitUntil: 'domcontentloaded' });
+  await page.locator('#loading-veil').waitFor({ state: 'hidden' });
+
+  await expectText(page, '#status-text', '快照');
+  const status = (await page.locator('#status-text').textContent()).trim();
+  const when = status.split('·').slice(1).join('·').trim();
+  assert.ok(when, `页顶应给出快照时刻：${status}`);
+
+  await expectText(page, '#trust-grid-p', '内置快照');
+  await expectText(page, '#trust-grid-p', when);
+  await expectText(page, '#trust-model-v', '12.3%');
+  await expectText(page, '#trust-model-p', '43.2%');
+  await expectText(page, '#trust-model-p', '2,222');
+  await screenshot(page, 'trust-strip-offline-snapshot.png');
+});

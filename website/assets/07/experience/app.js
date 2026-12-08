@@ -14,12 +14,19 @@
     { id: 'Hulu_Langat', zh: '乌鲁冷岳', en: 'Hulu Langat', subZh: '雪州东南 · 仅读数', subEn: 'SE Selangor · reading only',
       lat: 3.114, lon: 101.815, model: false, aliases: ['hulu langat', '乌鲁冷岳', '加影东', 'semenyih'] },
   ];
+  const OFFLINE_REPLAY = [
+    { city: 'KL_City', split: 'test', start: '2026-03-15T05:00:00', end: '2026-03-19T04:00:00' },
+    { city: 'Port_Klang', split: 'test', start: '2026-03-15T05:00:00', end: '2026-03-19T04:00:00' },
+    { city: 'Sepang', split: 'test', start: '2026-03-15T05:00:00', end: '2026-03-19T04:00:00' },
+  ];
 
   const LEVELS = {
     zh: ['低风险', '中等', '高风险', '极高危'],
     en: ['Low', 'Moderate', 'High', 'Very high'],
   };
   const LEVEL_HEX = ['#2c8a66', '#b97d19', '#c96228', '#be3b3e'];
+  const MISSING_HEX = '#64748b';
+  const HOUR_MS = 3600000;
   const LEVEL_GLOWS = [
     'rgba(44, 138, 102, 0.32)',
     'rgba(185, 125, 25, 0.34)',
@@ -130,7 +137,19 @@
       readingOnly: '仅 CAMS 读数',
       displayModelNote: '团队模型仅预测吉隆坡、巴生港和雪邦。',
       displayCurveTitle: '未来 24 小时 CAMS PM2.5 走势',
-      liveReadingUnavailable: '暂无该点 CAMS 读数',
+      liveReadingUnavailable: '该地点在所选时段暂无 CAMS 读数',
+      noData: '暂无数据',
+      noForecast: '暂无预报',
+      compareUnavailable: '出发地和目的地在同一时刻均有预报时才显示浓度差。',
+      replayLoading: '正在加载回放…',
+      offlineTest: '离线测试集样本',
+      offlineValUnavailable: '离线状态下无验证集回放',
+      replayUnavailable: '当前选择暂无回放数据',
+      snapshotUnavailable: '该时刻无地图快照',
+      snapshotLoading: '正在加载地图快照…',
+      replayIssue: '发布时刻 PM2.5',
+      replayForecast: 'M5 +3h 预测',
+      benchmarkVersions: 'M5 为 QC 重训结果。M6 使用历史模型。M7 基于历史 M6 概率，在 QC 验证集上评估阈值。M8 为历史对照。',
       huluLangat: '乌鲁冷岳',
       curveTitle: '未来 24 小时 PM2.5 走势',
       curveHint: '拖动下方滑块或划过曲线查看逐小时读数，绿色阴影带标出最佳 3h 窗口',
@@ -248,7 +267,19 @@
       readingOnly: 'CAMS reading only',
       displayModelNote: 'The team model covers KL City, Port Klang, and Sepang.',
       displayCurveTitle: 'Next 24 Hours of CAMS PM2.5',
-      liveReadingUnavailable: 'No CAMS readings available for this location',
+      liveReadingUnavailable: 'No CAMS reading for this location at the selected time',
+      noData: 'No data',
+      noForecast: 'No forecast',
+      compareUnavailable: 'A difference is shown when both locations have a forecast for the same time.',
+      replayLoading: 'Loading replay…',
+      offlineTest: 'Offline test-set sample',
+      offlineValUnavailable: 'No validation-set replay available offline',
+      replayUnavailable: 'No replay data for this selection',
+      snapshotUnavailable: 'No map snapshot for this time',
+      snapshotLoading: 'Loading map snapshot…',
+      replayIssue: 'PM2.5 at issue time',
+      replayForecast: 'M5 +3h forecast',
+      benchmarkVersions: 'M5 was retrained on QC data. M6 uses the historical model. M7 uses historical M6 probabilities with thresholds evaluated on the QC validation set. M8 is a historical baseline.',
       huluLangat: 'Hulu Langat',
       curveTitle: 'Next 24-Hour PM2.5 Trajectory',
       curveHint: 'Drag the slider or hover the curve to inspect each hour; shaded band marks the cleanest 3 h window',
@@ -326,7 +357,7 @@
     userMarker: null,
     destMarker: null,
     geoLayer: null,
-    orbRisk: 0,
+    orbRisk: 'missing',
     veilToken: 0,
     veilRaf: 0,
     // Replay
@@ -336,13 +367,15 @@
     rpRows: [],
     rpIdx: 0,
     rpSnapshot: null,
+    rpSnapshotPending: false,
+    rpSource: null,
+    rpRequest: 0,
+    rpFrame: 0,
     rpShowAll: true,
     rpReveal: false,
     rpPlaying: false,
     rpTimer: 0,
     benchTab: 'main',
-    rpCache: new Map(),
-    rpSnapCache: new Map(),
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -365,6 +398,17 @@
 
   function fmtNum(v, d = 1) {
     return v == null || !Number.isFinite(v) ? '—' : Number(v).toFixed(d);
+  }
+
+  function mytTimestamp(time) {
+    if (typeof time !== 'string' || !time) return NaN;
+    const iso = time.replace(' ', 'T');
+    return Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : `${iso}+08:00`);
+  }
+
+  function sampleLabel(sample, offset) {
+    if (sample.lv != null) return fmtNum(sample.pm);
+    return I18N[state.lang][offset === 0 ? 'noData' : 'noForecast'];
   }
 
   function mytParts(isoOrDate) {
@@ -426,9 +470,11 @@
   function windowsOf(pts, size = 3) {
     const out = [];
     for (let i = 0; i + size <= pts.length; i += 1) {
+      const j = i + size - 1;
+      if (!pts.slice(i + 1, j + 1).every((point, k) => point.t - pts[i + k].t === HOUR_MS)) continue;
       let sum = 0;
       for (let k = 0; k < size; k += 1) sum += pts[i + k].v;
-      out.push({ i, j: i + size - 1, mean: sum / size });
+      out.push({ i, j, mean: sum / size });
     }
     return out;
   }
@@ -451,12 +497,14 @@
   // ------------------------------------------------------------------ 1. ORIGINAL COVER AIR-FIELD MOTION (VEIL + AMBIENT RIBBON)
   const RIBBON_PALETTES = {
     light: {
+      missing: ['rgba(100,116,139,.46)', 'rgba(120,132,149,.52)', 'rgba(138,150,167,.56)', 'rgba(75,91,115,.36)'],
       0: ['rgba(20,94,110,.56)', 'rgba(29,127,136,.64)', 'rgba(54,162,172,.70)', 'rgba(24,78,104,.46)'],
       1: ['rgba(162,102,16,.54)', 'rgba(29,127,136,.46)', 'rgba(185,125,25,.62)', 'rgba(34,92,108,.40)'],
       2: ['rgba(186,78,28,.56)', 'rgba(155,96,42,.52)', 'rgba(201,98,40,.64)', 'rgba(42,96,112,.40)'],
       3: ['rgba(178,44,48,.58)', 'rgba(138,54,72,.54)', 'rgba(190,59,62,.66)', 'rgba(52,82,108,.40)'],
     },
     dark: {
+      missing: ['rgba(127,146,173,.50)', 'rgba(153,169,190,.58)', 'rgba(178,195,215,.62)', 'rgba(103,124,155,.40)'],
       0: ['rgba(68,204,214,.62)', 'rgba(104,228,232,.70)', 'rgba(172,242,246,.78)', 'rgba(62,164,202,.52)'],
       1: ['rgba(242,180,62,.58)', 'rgba(84,204,210,.50)', 'rgba(251,191,36,.68)', 'rgba(66,156,184,.46)'],
       2: ['rgba(248,136,72,.60)', 'rgba(218,152,92,.54)', 'rgba(251,146,60,.70)', 'rgba(78,150,174,.44)'],
@@ -632,19 +680,31 @@
   // ------------------------------------------------------------------ 2. INTERACTIVE GREATER KL MAP
   function getMapHourOffset() {
     if (state.mapTimeMode === 'plus3') return state.departureOffset + 3;
-    if (state.mapTimeMode === 'scrub') return state.cursor || 0;
+    const point = state.pts[state.cursor];
+    if (state.mapTimeMode === 'scrub' && point) {
+      return (point.t - mytTimestamp(state.live?.referenceTime)) / HOUR_MS;
+    }
     return state.departureOffset;
   }
 
-  function regionValueAtOffset(region, offset) {
-    if (!region) return { pm: null, lv: null, time: null };
-    const hrs = region.hours || [];
-    const slot = hrs[Math.min(hrs.length - 1, Math.max(0, offset))];
-    if (slot && Number.isFinite(slot.pm)) {
-      return { pm: slot.pm, lv: levelOf(slot.pm), time: slot.time };
+  function regionValueAtOffset(region, offset, referenceTime = state.live?.referenceTime) {
+    const target = mytTimestamp(referenceTime) + offset * HOUR_MS;
+    if (!Number.isFinite(target)) return { pm: null, lv: null, time: null };
+    const slot = region?.hours?.find((hour) => mytTimestamp(hour.time) === target);
+    const pm = Number.isFinite(slot?.pm) ? slot.pm : null;
+    return { pm, lv: levelOf(pm), time: new Date(target).toISOString() };
+  }
+
+  function regionPoints(region) {
+    const points = new Map();
+    for (const hour of region?.hours || []) {
+      const timestamp = mytTimestamp(hour.time);
+      if (Number.isFinite(timestamp) && !points.has(timestamp)) points.set(timestamp, hour.pm);
     }
-    const pm = offset === 3 ? region.forecast : region.current;
-    return { pm, lv: levelOf(pm), time: offset === 3 ? state.live?.validTime : state.live?.referenceTime };
+    return [...points.entries()]
+      .filter(([, pm]) => Number.isFinite(pm))
+      .sort(([a], [b]) => a - b)
+      .map(([timestamp, pm]) => ({ t: new Date(timestamp), v: pm }));
   }
 
   function initLiveMap() {
@@ -723,6 +783,7 @@
       readout.textContent = offset === 0
         ? (isZh() ? `此刻 ${fmtClock(activeSample.time)}` : `Now ${fmtClock(activeSample.time)}`)
         : `+${offset}h · ${fmtClock(activeSample.time)}`;
+      if (activeSample.lv == null) readout.textContent += ` · ${sampleLabel(activeSample, offset)}`;
     }
 
     $$('[data-map-time]').forEach((b) => {
@@ -744,7 +805,7 @@
         const st = f.properties?.state || '';
         const targetArea = st.includes('Kuala Lumpur') ? 'KL_City' : st.includes('Putrajaya') ? 'Sepang' : 'Port_Klang';
         const s = regionValueAtOffset(regionById(targetArea), offset);
-        const col = s.lv != null ? LEVEL_HEX[s.lv] : '#64748b';
+        const col = LEVEL_HEX[s.lv] ?? MISSING_HEX;
         return { color: col, weight: 1.2, opacity: 0.45, fillColor: col, fillOpacity: 0.14 };
       });
     }
@@ -752,9 +813,8 @@
     AREAS.forEach((area) => {
       const r = regionById(area.id);
       const val = regionValueAtOffset(r, offset);
-      const lv = val.lv ?? 0;
-      const color = val.lv != null ? LEVEL_HEX[lv] : '#64748b';
-      const glow = val.lv != null ? LEVEL_GLOWS[lv] : 'transparent';
+      const color = LEVEL_HEX[val.lv] ?? MISSING_HEX;
+      const glow = LEVEL_GLOWS[val.lv] ?? 'transparent';
       const isSel = state.area === area.id;
 
       const displayOnly = (r?.model ?? area.model) === false;
@@ -767,9 +827,11 @@
 
       const labelName = isZh() ? area.zh.split(' · ')[0] : area.en.split(' · ')[0];
       const readingOnly = I18N[state.lang].readingOnly;
-      const markerLabel = displayOnly ? `${labelName} · ${readingOnly}` : labelName;
-      const html = `<div class="hg-map-node ${isSel ? 'selected' : ''} ${displayOnly ? 'reading-only' : ''}" style="--node-color:${color};--node-glow:${glow}">
-        <span class="hg-map-dot"></span><span>${labelName}</span><span class="hg-map-val">${fmtNum(val.pm)}</span></div>`;
+      const name = displayOnly ? `${labelName} · ${readingOnly}` : labelName;
+      const reading = sampleLabel(val, offset);
+      const markerLabel = `${name} · ${reading}`;
+      const html = `<div class="hg-map-node ${isSel ? 'selected' : ''} ${displayOnly ? 'reading-only' : ''}" data-level="${val.lv ?? 'missing'}" style="--node-color:${color};--node-glow:${glow}">
+        <span class="hg-map-dot"></span><span>${labelName}</span><span class="hg-map-val">${reading}</span></div>`;
       const marker = window.L.marker([area.lat, area.lon], {
         title: markerLabel,
         zIndexOffset: isSel ? 900 : 400,
@@ -779,9 +841,10 @@
       marker.on('click', () => {
         selectPlace(area.id);
         if (displayOnly) {
-          const sample = regionValueAtOffset(r, getMapHourOffset());
+          const mapOffset = getMapHourOffset();
+          const sample = regionValueAtOffset(r, mapOffset);
           window.L.popup({ autoPan: false }).setLatLng([area.lat, area.lon])
-            .setContent(`${markerLabel}<br>${fmtNum(sample.pm)} µg/m³`).openOn(map);
+            .setContent(`${name}<br>${sampleLabel(sample, mapOffset)}${sample.lv != null ? ' µg/m³' : ''}`).openOn(map);
         }
       });
     });
@@ -893,16 +956,18 @@
     const nodesHtml = AREAS.map((area) => {
       const [cx, cy] = proj(area.lon, area.lat);
       const val = regionValueAtOffset(regionById(area.id), offset);
-      const col = LEVEL_HEX[val.lv ?? 0];
+      const col = LEVEL_HEX[val.lv] ?? MISSING_HEX;
       const isSel = state.area === area.id;
       const lbl = isZh() ? area.zh.split(' · ')[0] : area.en.split(' · ')[0];
       const displayOnly = area.model === false;
-      const markerLabel = displayOnly ? `${lbl} · ${I18N[state.lang].readingOnly}` : lbl;
+      const reading = sampleLabel(val, offset);
+      const name = displayOnly ? `${lbl} · ${I18N[state.lang].readingOnly}` : lbl;
+      const markerLabel = `${name} · ${reading}`;
       return `<g class="fb-node" data-fb-area="${area.id}" role="button" tabindex="0" aria-label="${markerLabel}" style="cursor:pointer">
         <title>${markerLabel}</title>
         ${displayOnly ? '' : `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 5.2 : 3.5}" fill="${col}" opacity="0.22"/>`}
         <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 2.1 : 1.5}" fill="${displayOnly ? 'none' : col}" stroke="${displayOnly ? col : '#fff'}" stroke-width="${displayOnly ? 0.8 : 0.5}"/>
-        <text x="${(cx + 2.8).toFixed(1)}" y="${(cy + (displayOnly ? -2.8 : 0.9)).toFixed(1)}" font-size="2.6" font-weight="700" fill="var(--ink)">${lbl} ${fmtNum(val.pm)}</text>
+        <text x="${(cx + 2.8).toFixed(1)}" y="${(cy + (displayOnly ? -2.8 : 0.9)).toFixed(1)}" font-size="2.6" font-weight="700" fill="var(--ink)">${lbl} ${reading}</text>
       </g>`;
     }).join('');
 
@@ -1090,19 +1155,22 @@
     const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
     const payload = await res.json();
-    const refIso = mytCurrentHourIso(), refMs = Date.parse(refIso);
-    const validIso = new Date(refMs + 11 * 3600000).toISOString().slice(0, 19) + '+08:00';
+    if (!Array.isArray(payload) || payload.length !== AREAS.length) {
+      throw new Error('Unexpected Open-Meteo region count');
+    }
+    const refIso = mytCurrentHourIso(), refMs = mytTimestamp(refIso);
+    const validIso = new Date(refMs + 3 * HOUR_MS).toISOString();
     const regions = AREAS.map((area, idx) => {
-      const blk = payload[idx], times = blk.hourly?.time || [], vals = blk.hourly?.pm2_5 || [];
+      const blk = payload?.[idx], times = blk?.hourly?.time || [], vals = blk?.hourly?.pm2_5 || [];
       const rows = [];
       for (let i = 0; i < times.length; i += 1) {
-        const tIso = times[i].length === 16 ? `${times[i]}:00+08:00` : times[i];
-        const ms = Date.parse(tIso);
-        if (ms >= refMs && ms <= refMs + 24 * 3600000) rows.push({ time: tIso, pm: vals[i] });
+        const ms = mytTimestamp(times[i]);
+        if (ms >= refMs && ms <= refMs + 24 * HOUR_MS) {
+          rows.push({ time: new Date(ms).toISOString(), pm: vals[i] ?? null });
+        }
       }
-      const cur = rows[0]?.pm ?? null, fut = rows[3]?.pm ?? null;
-      return { id: area.id, model: area.model !== false, lat: area.lat, lon: area.lon, dataLat: blk.latitude, dataLon: blk.longitude,
-        current: cur, forecast: fut, currentLevel: levelOf(cur), forecastLevel: levelOf(fut), hours: rows };
+      return { id: area.id, model: area.model !== false, lat: area.lat, lon: area.lon,
+        dataLat: blk?.latitude, dataLon: blk?.longitude, hours: rows };
     });
     return { status: 'fresh', source: 'Open-Meteo / CAMS (direct)', retrievedAt: new Date().toISOString(),
       referenceTime: refIso, validTime: validIso, ageSeconds: 0, nativeScaleKm: 45, regions };
@@ -1218,14 +1286,14 @@
       const dep = regionValueAtOffset(r, off);
       const fut = regionValueAtOffset(r, off + 3);
       const badge = $(`#rc-badge-${area.id}`);
-      badge.dataset.level = String(dep.lv ?? 0);
-      badge.textContent = dep.lv == null ? '—' : `L${dep.lv} ${LEVELS[state.lang][dep.lv]}`;
+      card.dataset.level = badge.dataset.level = String(dep.lv ?? 'missing');
+      badge.textContent = dep.lv == null ? sampleLabel(dep, off) : `L${dep.lv} ${LEVELS[state.lang][dep.lv]}`;
       $(`#rc-pm-${area.id}`).textContent = fmtNum(dep.pm);
       const nextEl = $(`#rc-next-${area.id}`);
       if (dep.pm != null && fut.pm != null) {
         const diff = fut.pm - dep.pm;
         nextEl.textContent = `+3h ${fmtNum(fut.pm)} ${Math.abs(diff) < 1 ? '·' : diff > 0 ? '↑' : '↓'}`;
-      } else nextEl.textContent = '+3h —';
+      } else nextEl.textContent = `+3h ${sampleLabel(fut, off + 3)}`;
     });
   }
 
@@ -1242,27 +1310,35 @@
 
     const dep = regionValueAtOffset(r, off);
     const fut = regionValueAtOffset(r, off + 3);
-    const lv = dep.lv ?? 0;
-    document.body.dataset.risk = String(lv);
-    state.orbRisk = lv;
+    const lv = dep.lv;
+    const missing = lv == null;
+    const dict = I18N[state.lang];
+    document.body.dataset.risk = $('#hero-card').dataset.level = String(lv ?? 'missing');
+    state.orbRisk = lv ?? 'missing';
 
-    $('#hero-pm').textContent = fmtNum(dep.pm);
+    $('#hero-pm').textContent = sampleLabel(dep, off);
     const pill = $('#hero-level-pill');
-    pill.dataset.level = String(lv);
-    pill.textContent = levelText(dep.lv);
+    pill.hidden = missing;
+    pill.dataset.level = String(lv ?? 'missing');
+    pill.textContent = missing ? '' : levelText(lv);
 
-    const capped = Math.max(0, Math.min(dep.pm ?? 0, 80));
-    $('#gauge-pin').style.left = `${(capped / 80) * 100}%`;
-    $('#verdict-box').dataset.level = String(lv);
-    $('#hero-advice').textContent = adviceFor(lv).general;
+    $('#gauge-pin').hidden = missing;
+    if (!missing) {
+      const capped = Math.max(0, Math.min(dep.pm, 80));
+      $('#gauge-pin').style.left = `${(capped / 80) * 100}%`;
+    }
+    $('#verdict-box').dataset.level = String(lv ?? 'missing');
+    $('#verdict-box').hidden = displayOnly && !missing;
+    $('#hero-advice').textContent = missing ? dict.liveReadingUnavailable : displayOnly ? '' : adviceFor(lv).general;
 
     $('#horizon-label').textContent = isZh()
       ? `出发后 3 小时 (${fmtClock(fut.time)})`
       : `3h After Departure (${fmtClock(fut.time)})`;
-    $('#horizon-pm').textContent = fmtNum(fut.pm);
+    $('#horizon-pm').textContent = sampleLabel(fut, off + 3);
     const hLvEl = $('#horizon-level');
-    hLvEl.dataset.level = String(fut.lv ?? 0);
-    hLvEl.textContent = levelText(fut.lv);
+    hLvEl.parentElement.dataset.level = hLvEl.dataset.level = String(fut.lv ?? 'missing');
+    hLvEl.hidden = fut.lv == null;
+    hLvEl.textContent = fut.lv == null ? '' : levelText(fut.lv);
 
     const deltaEl = $('#horizon-delta');
     if (dep.pm != null && fut.pm != null) {
@@ -1270,15 +1346,19 @@
       if (Math.abs(diff) < 1) { deltaEl.dataset.dir = 'flat'; deltaEl.textContent = isZh() ? '· 与出发接近' : '· Steady'; }
       else if (diff > 0) { deltaEl.dataset.dir = 'up'; deltaEl.textContent = isZh() ? `↑ 升高 ${diff.toFixed(1)}` : `↑ +${diff.toFixed(1)}`; }
       else { deltaEl.dataset.dir = 'down'; deltaEl.textContent = isZh() ? `↓ 下降 ${Math.abs(diff).toFixed(1)}` : `↓ -${Math.abs(diff).toFixed(1)}`; }
-    } else { deltaEl.dataset.dir = 'flat'; deltaEl.textContent = '—'; }
+    } else { deltaEl.dataset.dir = 'flat'; deltaEl.textContent = ''; }
 
     $('#hero-stamp').textContent = dep.time ? `${fmtDateShort(dep.time)} MYT` : '—';
 
-    if (displayOnly) return;
-
     // Windows
-    const pts = ((r && r.hours) || []).map((h) => ({ t: new Date(h.time), v: h.pm })).filter((p) => Number.isFinite(p.v));
+    const pts = missing || displayOnly ? [] : regionPoints(r);
     const wins = windowsOf(pts, 3);
+    $('.window-grid').hidden = !wins.length;
+    if (!wins.length) {
+      for (const id of ['win-best-k', 'win-best-t', 'win-best-v', 'win-worst-k', 'win-worst-t', 'win-worst-v']) {
+        $(`#${id}`).textContent = '';
+      }
+    }
     if (wins.length) {
       let best = wins[0], worst = wins[0];
       for (const w of wins) { if (w.mean < best.mean) best = w; if (w.mean > worst.mean) worst = w; }
@@ -1296,6 +1376,10 @@
     }
 
     // Audience
+    $('.audience-block').hidden = missing || displayOnly;
+    for (const id of ['persona-advice', 'persona-why', 'persona-next']) $(`#${id}`).textContent = '';
+    if (missing || displayOnly) return;
+
     const p = PERSONAS.find((x) => x.id === state.persona) || PERSONAS[0];
     $$('.pill-tab').forEach((btn) => {
       const sel = btn.dataset.persona === p.id;
@@ -1304,10 +1388,11 @@
     });
     const shownLv = Math.min(3, lv + p.offset);
     let advice = adviceFor(shownLv)[p.kind] || adviceFor(lv)[p.kind];
-    if (p.extra) advice += isZh() ? ' 把重体力时段调至最佳窗口，其余每小时入室休息 15 分钟。' : ' Shift heavy tasks into the cleanest window and rest indoors 15m hourly.';
+    if (p.extra && wins.length) advice += isZh() ? ' 把重体力时段调至最佳窗口，其余每小时入室休息 15 分钟。' : ' Shift heavy tasks into the cleanest window and rest indoors 15m hourly.';
     $('#persona-advice').textContent = advice;
     $('#persona-why').textContent = isZh() ? p.whyZh : p.whyEn;
-    const nextLv = fut.lv ?? lv;
+    const nextLv = fut.lv;
+    if (nextLv == null) return;
     if (nextLv > lv) $('#persona-next').textContent = isZh() ? `↑ 3 小时后 (${fmtClock(fut.time)}) 升至 L${nextLv} ${LEVELS.zh[nextLv]}，建议提前关窗。` : `↑ Rises to L${nextLv} ${LEVELS.en[nextLv]} by ${fmtClock(fut.time)}.`;
     else if (nextLv < lv) $('#persona-next').textContent = isZh() ? `↓ 3 小时后 (${fmtClock(fut.time)}) 回落至 L${nextLv} ${LEVELS.zh[nextLv]}，可稍后出门。` : `↓ Drops to L${nextLv} ${LEVELS.en[nextLv]} by ${fmtClock(fut.time)}.`;
     else $('#persona-next').textContent = isZh() ? `· 接下来 3 小时维持 L${lv} ${LEVELS.zh[lv]}。` : `· Holds at L${lv} ${LEVELS.en[lv]} over the next 3 hours.`;
@@ -1329,7 +1414,7 @@
       $('#compare-copy').textContent = isZh() ? '两地位于同一监测区域，请选择其他区域对比。' : 'Origin and destination share the same regional grid.';
       return;
     }
-    $('#compare-copy').textContent = '—';
+    $('#compare-copy').textContent = I18N[state.lang].compareUnavailable;
     if (origVal.pm != null && destVal.pm != null) {
       const diff = destVal.pm - origVal.pm;
       $('#compare-copy').textContent = isZh()
@@ -1340,16 +1425,19 @@
 
   function renderLiveChart() {
     const host = $('#live-chart-host'), r = regionById(state.area);
-    const pts = ((r && r.hours) || []).map((h) => ({ t: new Date(h.time), v: h.pm })).filter((p) => Number.isFinite(p.v));
-    state.pts = pts; state.cursor = state.departureOffset; state.pinned = false; state.pinnedIdx = 0;
+    const departure = regionValueAtOffset(r, state.departureOffset);
+    const pts = regionPoints(r);
+    const departureIndex = pts.findIndex((p) => p.t.toISOString() === departure.time);
+    state.pts = pts; state.cursor = departureIndex; state.pinned = false; state.pinnedIdx = 0; state.geom = null;
     $('#live-chart-tip').hidden = true;
     const displayOnly = areaMeta(state.area).model === false;
     const dict = I18N[state.lang];
     $('#live-curve-title').textContent = displayOnly ? dict.displayCurveTitle : dict.curveTitle;
     const scrubber = $('#live-scrubber');
     if (scrubber) scrubber.disabled = pts.length < 2;
+    clearChartReadout(departure);
     if (pts.length < 2) {
-      host.textContent = dict.liveReadingUnavailable;
+      host.textContent = departure.lv == null ? dict.liveReadingUnavailable : dict.noForecast;
       for (const id of ['kpi-peak', 'kpi-peak-at', 'kpi-mean', 'kpi-over', 'kpi-over-unit']) $(`#${id}`).textContent = '—';
       return;
     }
@@ -1363,18 +1451,27 @@
     const narrow = window.matchMedia('(max-width: 640px)').matches;
     const W = narrow ? 380 : 1040, H = narrow ? 195 : 210, L = 36, R = 16, T = 18, B = 28;
     const maxV = Math.max(65, Math.ceil(Math.max(...pts.map((p) => p.v)) / 10) * 10);
-    const x = (i) => L + (i * (W - L - R)) / (pts.length - 1);
+    const start = pts[0].t, duration = pts.at(-1).t - start;
+    const x = (i) => L + ((pts[i].t - start) * (W - L - R)) / duration;
     const y = (v) => T + (1 - v / maxV) * (H - T - B);
     state.geom = { W, H, L, R, T, B, x, y, maxV };
 
-    const wins = windowsOf(pts, 3);
+    const wins = departure.lv != null ? windowsOf(pts, 3) : [];
     let bestWin = wins[0]; for (const w of wins) if (w.mean < bestWin.mean) bestWin = w;
     const bandX = bestWin ? x(bestWin.i) : 0, bandW = bestWin ? x(bestWin.j) - x(bestWin.i) : 0;
 
     const yTop = y(maxV), yBot = y(0), spanY = yBot - yTop;
     const stopPos = (val) => Math.max(0, Math.min(1, (y(val) - yTop) / spanY)).toFixed(3);
-    const lineD = catmullRomPath(pts.map((p, i) => ({ x: x(i), y: y(p.v) })));
-    const areaD = `${lineD} L${x(pts.length - 1).toFixed(1)},${yBot.toFixed(1)} L${x(0).toFixed(1)},${yBot.toFixed(1)} Z`;
+    const segments = [];
+    pts.forEach((p, i) => {
+      if (i === 0 || p.t - pts[i - 1].t !== HOUR_MS) segments.push([]);
+      segments.at(-1).push({ x: x(i), y: y(p.v) });
+    });
+    const lineD = segments.map(catmullRomPath).join(' ');
+    const areaD = segments.filter((s) => s.length > 1).map((s) =>
+      `${catmullRomPath(s)} L${s.at(-1).x.toFixed(1)},${yBot.toFixed(1)} L${s[0].x.toFixed(1)},${yBot.toFixed(1)} Z`).join(' ');
+    const isolated = segments.filter((s) => s.length === 1).map(([p]) =>
+      `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" fill="url(#hgLineGrad)"/>`).join('');
 
     const thLines = thresholds().filter((v) => v < maxV).map((v) => `
       <line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--border-strong)" stroke-dasharray="4 4" stroke-width="1"/>
@@ -1401,12 +1498,25 @@
       ${thLines}
       <path d="${areaD}" fill="url(#hgAreaGrad)"/>
       <path d="${lineD}" fill="none" stroke="url(#hgLineGrad)" stroke-width="2.8" stroke-linecap="round"/>
+      ${isolated}
       <circle cx="${x(pts.indexOf(peak)).toFixed(1)}" cy="${y(peak.v).toFixed(1)}" r="4" fill="var(--surface-solid)" stroke="var(--ink)" stroke-width="2"/>
       <g class="cross" hidden><line class="cross-line" y1="${T}" y2="${yBot.toFixed(1)}" stroke="var(--ink)" stroke-width="1" stroke-dasharray="3 3" opacity="0.5"/>
         <circle class="cross-dot" r="5" fill="var(--surface-solid)" stroke="var(--accent)" stroke-width="2.5"/></g>
       ${xTicks}
     </svg>`;
-    wireLiveChart(host.querySelector('svg'));
+    wireLiveChart(host.querySelector('svg'), departureIndex, departure);
+  }
+
+  function clearChartReadout(departure) {
+    $('#ro-when').textContent = fmtClock(departure.time);
+    $('#ro-v').textContent = fmtNum(departure.pm);
+    const pill = $('#ro-lv');
+    pill.dataset.level = String(departure.lv ?? 'missing');
+    pill.textContent = departure.lv == null ? sampleLabel(departure, state.departureOffset) : levelText(departure.lv);
+    $('#ro-delta').textContent = '';
+    $('#curve-live-aria').textContent = pill.textContent;
+    $('#live-chart-tip').hidden = true;
+    $('#live-chart-host svg .cross')?.setAttribute('hidden', '');
   }
 
   function paintChartCursor(idx, { tip = false } = {}) {
@@ -1427,12 +1537,14 @@
       cross.querySelector('.cross-dot').setAttribute('cy', py);
     }
 
-    $('#ro-when').textContent = i === 0 ? (isZh() ? `现在 ${clock}` : `Now ${clock}`) : `${dateStr} ${clock}`;
+    const now = regionValueAtOffset(regionById(state.area), 0);
+    const isNow = p.t.toISOString() === now.time;
+    $('#ro-when').textContent = isNow ? (isZh() ? `现在 ${clock}` : `Now ${clock}`) : `${dateStr} ${clock}`;
     $('#ro-v').textContent = fmtNum(p.v);
     const lvEl = $('#ro-lv'); lvEl.dataset.level = String(lv); lvEl.textContent = levelText(lv);
 
-    const delta = p.v - pts[0].v, dEl = $('#ro-delta');
-    if (i === 0) { dEl.textContent = ''; dEl.dataset.dir = 'flat'; }
+    const delta = p.v - now.pm, dEl = $('#ro-delta');
+    if (now.lv == null || isNow) { dEl.textContent = ''; dEl.dataset.dir = 'flat'; }
     else if (Math.abs(delta) < 0.5) { dEl.textContent = isZh() ? '与现在接近' : 'Close to now'; dEl.dataset.dir = 'flat'; }
     else if (delta > 0) { dEl.textContent = isZh() ? `↑ 比现在高 ${delta.toFixed(1)}` : `↑ +${delta.toFixed(1)}`; dEl.dataset.dir = 'up'; }
     else { dEl.textContent = isZh() ? `↓ 比现在低 ${Math.abs(delta).toFixed(1)}` : `↓ -${Math.abs(delta).toFixed(1)}`; dEl.dataset.dir = 'down'; }
@@ -1453,13 +1565,14 @@
     if (changed && state.mapTimeMode === 'scrub') paintLiveMap();
   }
 
-  function wireLiveChart(svg) {
+  function wireLiveChart(svg, departureIndex, departure) {
     if (!svg) return;
     const scrub = $('#live-scrubber'), n = state.pts.length;
-    scrub.max = String(n - 1); scrub.value = String(state.cursor);
+    scrub.max = String(n - 1); scrub.value = String(Math.max(0, state.cursor));
     const idxFromX = (cx) => {
-      const rect = svg.getBoundingClientRect(), { W, L, R } = state.geom;
-      return Math.round((((((cx - rect.left) / rect.width) * W) - L) / (W - L - R)) * (n - 1));
+      const rect = svg.getBoundingClientRect(), { W, x } = state.geom;
+      const pointerX = ((cx - rect.left) / rect.width) * W;
+      return state.pts.reduce((nearest, _, i) => Math.abs(x(i) - pointerX) < Math.abs(x(nearest) - pointerX) ? i : nearest, 0);
     };
     svg.addEventListener('pointermove', (ev) => { if (ev.pointerType !== 'touch' || ev.buttons) paintChartCursor(idxFromX(ev.clientX), { tip: true }); });
     svg.addEventListener('pointerdown', (ev) => {
@@ -1467,7 +1580,10 @@
       state.pinned = true; state.pinnedIdx = idx; state.mapTimeMode = 'scrub';
       paintChartCursor(idx, { tip: true }); paintLiveMap();
     });
-    svg.addEventListener('pointerleave', () => paintChartCursor(state.pinned ? state.pinnedIdx : state.departureOffset, { tip: false }));
+    svg.addEventListener('pointerleave', () => {
+      if (state.pinned || departureIndex >= 0) paintChartCursor(state.pinned ? state.pinnedIdx : departureIndex);
+      else { state.cursor = -1; clearChartReadout(departure); paintLiveMap(); }
+    });
     svg.addEventListener('keydown', (ev) => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) return;
       ev.preventDefault();
@@ -1480,7 +1596,7 @@
       state.pinned = true; state.pinnedIdx = idx; state.mapTimeMode = 'scrub';
       paintChartCursor(idx, { tip: false }); paintLiveMap();
     };
-    paintChartCursor(state.cursor, { tip: false });
+    if (departureIndex >= 0) paintChartCursor(departureIndex);
   }
 
   function renderTrustStrip() {
@@ -1551,44 +1667,100 @@
   }
 
   // ------------------------------------------------------------------ 8. VIEW 3: MODEL REPLAY
+  function replayRows({ fields, rows }) {
+    return rows.map((vals) => Object.fromEntries(fields.map((field, i) => [field, vals[i]])));
+  }
+
   async function loadReplaySeries(city, split) {
-    const key = `${city}/${split}`;
-    if (state.rpCache.has(key)) return state.rpCache.get(key);
     try {
       const res = await fetch(`/api/series?node=${encodeURIComponent(city)}&split=${split}`, { cache: 'no-store' });
       if (res.ok) {
-        const d = await res.json();
-        const rows = d.rows.map((vals) => Object.fromEntries(d.fields.map((f, i) => [f, vals[i]])));
-        state.rpCache.set(key, rows);
-        return rows;
+        const rows = replayRows(await res.json());
+        return { rows, status: rows.length ? null : 'replayUnavailable' };
       }
     } catch (_) {}
-    const fb = FB.seriesFallback?.[city];
-    return fb ? fb.rows.map((vals) => Object.fromEntries(fb.fields.map((f, i) => [f, vals[i]]))) : [];
+    const sample = OFFLINE_REPLAY.find((entry) => entry.city === city && entry.split === split);
+    const fb = sample && FB.seriesFallback?.[sample.city];
+    if (fb?.rows.length) return { rows: replayRows(fb), status: 'offlineTest', sample };
+    return { rows: [], status: split === 'val' ? 'offlineValUnavailable' : 'replayUnavailable' };
   }
 
-  async function loadSnapshot(ts) {
-    if (!ts) return null;
-    if (state.rpSnapCache.has(ts)) return state.rpSnapCache.get(ts);
+  async function loadSnapshot(ts, split, rule) {
     try {
-      const res = await fetch(`/api/snapshot?time=${encodeURIComponent(ts)}&mode=current&rule=${state.rpRule}`, { cache: 'no-store' });
-      if (res.ok) { const d = await res.json(); state.rpSnapCache.set(ts, d); return d; }
+      const res = await fetch(`/api/snapshot?time=${encodeURIComponent(ts)}&mode=current&rule=${rule}`, { cache: 'no-store' });
+      if (res.ok) {
+        const nodes = await res.json();
+        return nodes.some((n) => Number.isFinite(n.pm) || Number.isFinite(n.windSpeed)) ? nodes : null;
+      }
     } catch (_) {}
-    const snaps = FB.snapshotsFallback || {};
-    if (snaps[ts]) return snaps[ts];
-    const keys = Object.keys(snaps).sort();
-    if (!keys.length) return null;
-    const tMs = Date.parse(ts);
-    let bestK = keys[0], bestDiff = Infinity;
-    for (const k of keys) { const diff = Math.abs(Date.parse(k) - tMs); if (diff < bestDiff) { bestDiff = diff; bestK = k; } }
-    return snaps[bestK];
+    return split === 'test' ? FB.snapshotsFallback?.[ts] ?? null : null;
+  }
+
+  function renderReplayStatus() {
+    const status = $('#rp-status');
+    const dict = I18N[state.lang];
+    const { status: key, sample } = state.rpSource || {};
+    const label = key ? dict[key] : '';
+    status.hidden = !label;
+    status.textContent = sample
+      ? `${label} · ${isZh() ? areaMeta(sample.city).zh : areaMeta(sample.city).en} · ${sample.start.slice(0, 16).replace('T', ' ')} – ${sample.end.slice(0, 16).replace('T', ' ')} MYT`
+      : label;
+    if (!state.rpRows.length) {
+      $('#rp-issue-lbl').textContent = dict.replayIssue;
+      $('#rp-valid-lbl').textContent = dict.replayForecast;
+    }
+  }
+
+  function resetReplayFrame() {
+    state.rpRows = [];
+    state.rpIdx = 0;
+    state.rpSnapshot = null;
+    state.rpSnapshotPending = false;
+    state.rpFrame += 1;
+    state.rpPlaying = false;
+    state.rpReveal = false;
+    clearInterval(state.rpTimer);
+    syncPlayButton();
+    $('#rp-date').value = $('#rp-date').min = $('#rp-date').max = '';
+    for (const id of ['rp-hour-select', 'rp-moments-strip', 'rp-chart-host', 'rp-outcome-text']) $(`#${id}`).replaceChildren();
+    for (const id of ['rp-now-pm', 'rp-pred-pm', 'rp-interval-range', 'rp-prob-text']) {
+      $(`#${id}`).textContent = '—';
+    }
+    for (const id of ['rp-now-lv', 'rp-pred-lv']) {
+      const el = $(`#${id}`);
+      el.textContent = '';
+      delete el.dataset.level;
+    }
+    for (const bar of $('#rp-prob-bar').children) bar.style.width = '0%';
+    $('#rp-outcome-box').hidden = true;
+    $('#rp-reveal-btn').setAttribute('aria-pressed', 'false');
+    renderReplayMap();
+  }
+
+  function setReplayControls(enabled) {
+    for (const id of ['rp-date', 'rp-hour-select', 'rp-prev', 'rp-play', 'rp-next', 'rp-show-all-nodes', 'rp-reveal-btn', 'btn-export-csv']) {
+      $(`#${id}`).disabled = !enabled;
+    }
   }
 
   async function initReplayView({ jumpFeatured = false } = {}) {
+    const request = ++state.rpRequest;
     state.rpCity = $('#rp-city').value; state.rpSplit = $('#rp-split').value; state.rpRule = $('#rp-rule').value;
-    const rows = await loadReplaySeries(state.rpCity, state.rpSplit);
+    state.rpSource = { status: 'replayLoading' };
+    resetReplayFrame();
+    setReplayControls(false);
+    renderReplayStatus();
+    renderBenchSection();
+
+    const result = await loadReplaySeries(state.rpCity, state.rpSplit);
+    if (request !== state.rpRequest) return;
+    const { rows } = result;
+    state.rpSource = { status: result.status, sample: result.sample };
     state.rpRows = rows;
+    renderReplayStatus();
+    renderReplayMap();
     if (!rows.length) return;
+    setReplayControls(true);
 
     const dateInput = $('#rp-date');
     dateInput.min = rows[0].timestamp.slice(0, 10);
@@ -1604,7 +1776,6 @@
     }
 
     renderNotableMoments();
-    renderBenchSection();
     await renderReplayFrame();
   }
 
@@ -1653,7 +1824,7 @@
     hourSel.value = String(state.rpIdx);
   }
 
-  async function renderReplayFrame() {
+  async function renderReplayFrame({ refreshSnapshot = true } = {}) {
     const r = state.rpRows[state.rpIdx]; if (!r) return;
     syncDateAndHours(r);
 
@@ -1682,7 +1853,15 @@
     }
 
     renderReplayChart();
-    state.rpSnapshot = await loadSnapshot(r.timestamp);
+    if (!refreshSnapshot) { renderReplayMap(); return; }
+    const frame = ++state.rpFrame;
+    state.rpSnapshot = null;
+    state.rpSnapshotPending = true;
+    renderReplayMap();
+    const snapshot = await loadSnapshot(r.timestamp, state.rpSplit, state.rpRule);
+    if (frame !== state.rpFrame) return;
+    state.rpSnapshot = snapshot;
+    state.rpSnapshotPending = false;
     renderReplayMap();
   }
 
@@ -1719,11 +1898,23 @@
   }
 
   function renderReplayMap() {
-    const host = $('#rp-map-host'), paths = FB.landPaths || [];
+    const host = $('#rp-map-host');
+    const hint = $('#rp-map-hover');
+    const dict = I18N[state.lang];
+    const nodes = state.rpSnapshot;
+    if (!nodes) {
+      host.textContent = state.rpSnapshotPending || state.rpSource?.status === 'replayLoading'
+        ? dict.snapshotLoading : dict.snapshotUnavailable;
+      hint.hidden = true;
+      hint.textContent = '';
+      return;
+    }
+    hint.hidden = false;
+    hint.textContent = dict.rpMapHint;
+    const paths = FB.landPaths || [];
     const bounds = FB.mapBounds || { lon0: 94.5, lon1: 115.5, lat0: -4.2, lat1: 7.2, w: 640, h: 360 };
     const { lon0, lon1, lat0, lat1, w, h } = bounds;
     const proj = (lon, lat) => [((lon - lon0) / (lon1 - lon0)) * w, ((lat1 - lat) / (lat1 - lat0)) * h];
-    const nodes = state.rpSnapshot || (state.boot?.nodes || []).map((n) => ({ ...n, pm: null, level: null }));
     const landColor = state.theme === 'dark' ? '#172832' : '#d5e2dc', landStroke = state.theme === 'dark' ? '#2c4755' : '#9eb2aa';
 
     const markers = nodes.filter((n) => n.role === 'receptor' || state.rpShowAll).map((n) => {
@@ -1764,6 +1955,7 @@
 
   function renderBenchSection() {
     $$('[data-bench-tab]').forEach((b) => b.classList.toggle('active', b.dataset.benchTab === state.benchTab));
+    $('#bench-version-note').hidden = state.benchTab !== 'main';
     const tblPanel = $('#bench-table-panel'), figPanel = $('#bench-figures-panel');
     if (state.benchTab === 'figures') {
       tblPanel.hidden = true; figPanel.hidden = false;
@@ -1781,13 +1973,10 @@
     if (state.benchTab === 'main') {
       const rows = tables['all_models_benchmark.csv'] || [];
       thead.innerHTML = '<tr><th>Model</th><th>Macro F1 ↑</th><th>Balanced Acc ↑</th><th>High-Risk Recall ↑</th><th>MAOE ↓</th><th>Severe Jump ↓</th><th>Avg Cost ↓</th><th>Version</th></tr>';
-      const best = { Macro_F1: Math.max(...rows.map((r) => r.Macro_F1)), Balanced_Accuracy: Math.max(...rows.map((r) => r.Balanced_Accuracy)),
-        High_Risk_Recall: Math.max(...rows.map((r) => r.High_Risk_Recall)), MAOE: Math.min(...rows.map((r) => r.MAOE)),
-        Severe_Jumping_Error_Rate: Math.min(...rows.map((r) => r.Severe_Jumping_Error_Rate)), Avg_Asymmetric_Cost: Math.min(...rows.map((r) => r.Avg_Asymmetric_Cost)) };
-      const fc = (v, k) => `<td${Math.abs(v - best[k]) < 1e-6 ? ' class="best-cell"' : ''}>${Number(v).toFixed(4)}</td>`;
+      const fc = (v) => `<td>${Number(v).toFixed(4)}</td>`;
       tbody.innerHTML = rows.map((r) => `<tr${r.model === 'M5_val_tuned' || r.model === 'M7' ? ' class="row-highlight"' : ''}>
-        <td><strong>${r.model.replaceAll('_', ' ')}</strong></td>${fc(r.Macro_F1, 'Macro_F1')}${fc(r.Balanced_Accuracy, 'Balanced_Accuracy')}
-        ${fc(r.High_Risk_Recall, 'High_Risk_Recall')}${fc(r.MAOE, 'MAOE')}${fc(r.Severe_Jumping_Error_Rate, 'Severe_Jumping_Error_Rate')}${fc(r.Avg_Asymmetric_Cost, 'Avg_Asymmetric_Cost')}
+        <td><strong>${r.model.replaceAll('_', ' ')}</strong></td>${fc(r.Macro_F1)}${fc(r.Balanced_Accuracy)}
+        ${fc(r.High_Risk_Recall)}${fc(r.MAOE)}${fc(r.Severe_Jumping_Error_Rate)}${fc(r.Avg_Asymmetric_Cost)}
         <td><span class="ver-tag ${r.result_version === 'pre_qc' ? 'pre' : ''}">${r.result_version} · ${r.feature_set}</span></td></tr>`).join('');
     } else if (state.benchTab === 'loso') {
       const rows = tables['loso_results.csv'] || [];
@@ -1849,7 +2038,11 @@
       try { localStorage.setItem('hg-redesign-lang', state.lang); } catch (_) {}
       applyLang(); renderLiveView();
       if ($('#malaysia-dialog')?.open) renderMalaysiaView();
-      if (state.view === 'replay' && state.rpRows.length) { renderNotableMoments(); renderReplayFrame(); }
+      if (state.view === 'replay') {
+        renderReplayStatus();
+        if (state.rpRows.length) { renderNotableMoments(); renderReplayFrame({ refreshSnapshot: false }); }
+        else renderReplayMap();
+      }
     };
     $('#btn-theme').onclick = () => applyTheme(state.theme === 'dark' ? 'light' : 'dark');
     $('#btn-motion').onclick = () => applyMotion(!state.motion);

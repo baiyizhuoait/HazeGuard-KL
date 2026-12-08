@@ -26,7 +26,7 @@
   --l3: #be3b3e;
   --l3-bg: rgba(190, 59, 62, 0.13);
 
-  --risk-accent: var(--l0);
+  --risk-accent: var(--muted);
   --radius-lg: 20px;
   --radius-md: 14px;
   --radius-sm: 10px;
@@ -62,6 +62,7 @@ body[data-risk="0"] { --risk-accent: var(--l0); }
 body[data-risk="1"] { --risk-accent: var(--l1); }
 body[data-risk="2"] { --risk-accent: var(--l2); }
 body[data-risk="3"] { --risk-accent: var(--l3); }
+body[data-risk="missing"] { --risk-accent: var(--muted); }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -309,7 +310,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
   background: var(--surface-solid);
 }
 .region-card.reading-only { border-style: dashed; }
-.hero-card.reading-only :is(.verdict-box, .divider, .window-grid, .audience-block) { display: none; }
+.hero-card:is(.reading-only, [data-level="missing"]) .divider { display: none; }
+.rc-badge[data-level="missing"] { background: var(--surface-soft); color: var(--muted); }
+.region-card[data-level="missing"] .rc-now { color: var(--muted); }
+.region-card[data-level="missing"] .rc-now span { display: none; }
 .rc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .rc-name { display: block; font-size: 15.5px; font-weight: 700; }
 .rc-sub { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; }
@@ -354,6 +358,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
   letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
 }
 .hero-unit { font-size: 15px; color: var(--muted); font-weight: 500; }
+.hero-card[data-level="missing"] .hero-number { font-size: clamp(28px, 4vw, 44px); color: var(--muted); }
+.hero-card[data-level="missing"] :is(.hero-unit, .gauge-wrap),
+.horizon-val-row[data-level="missing"] .horizon-unit { display: none; }
+.horizon-val-row[data-level="missing"] strong { color: var(--muted); }
+.horizon-delta:empty { display: none; }
 .hero-level-pill {
   padding: 6px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 700; color: #fff;
 }
@@ -521,6 +530,7 @@ html[data-theme="dark"] .hg-map-node {
 .live-point-dot { width: 9px; height: 9px; border: 1.5px solid currentColor; border-radius: 50%; background: currentColor; }
 .live-point-dot.hollow { background: transparent; }
 .hg-map-val { padding-left: 6px; border-left: 1px solid var(--border-strong); font-variant-numeric: tabular-nums; }
+.hg-map-node[data-level="missing"] .hg-map-val { color: var(--muted); }
 
 .map-footer-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
@@ -689,6 +699,10 @@ html[data-theme="dark"] .hg-map-node {
 .mini-pill[data-level="3"] { background: var(--l3); }
 
 .rp-chart-host svg { display: block; width: 100%; height: auto; }
+.replay-status {
+  margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--border);
+  border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--ink-2);
+}
 .prob-section { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
 .prob-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12.5px; margin-bottom: 8px; }
 .prob-note { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -704,6 +718,7 @@ html[data-theme="dark"] .hg-map-node {
   background: var(--surface-soft); border: 1px solid var(--border);
 }
 .vector-map-host svg { display: block; width: 100%; height: auto; }
+#rp-map-host:not(:has(svg)) { padding: 24px 16px; text-align: center; color: var(--muted); }
 .map-legend-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--muted); }
 .dot-leg { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
 .dot-leg.l0 { background: var(--l0); } .dot-leg.l1 { background: var(--l1); } .dot-leg.l2 { background: var(--l2); } .dot-leg.l3 { background: var(--l3); }
@@ -723,7 +738,6 @@ html[data-theme="dark"] .hg-map-node {
 .bench-table th { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
 .bench-table tbody tr:hover { background: var(--surface-soft); }
 .bench-table tr.row-highlight { background: var(--accent-soft); }
-.best-cell { font-weight: 700; color: var(--l0); }
 .ver-tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-weight: 600; }
 .ver-tag.pre { background: var(--l1-bg); color: var(--l1); }
 

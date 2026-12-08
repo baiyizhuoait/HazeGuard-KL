@@ -25,11 +25,14 @@ def parse_response(payload,nodes):
     for node,block in zip(nodes,payload):
         if block.get('utc_offset_seconds')!=28800 or block.get('hourly_units',{}).get('pm2_5') not in ('μg/m³','µg/m³'):
             raise ValueError('Unexpected CAMS timezone or PM2.5 unit')
-        hourly=block.get('hourly',{});times=hourly.get('time',[]);values=hourly.get('pm2_5',[])
-        if not times or len(times)!=len(values): raise ValueError('Incomplete CAMS hourly arrays')
+        hourly = block.get('hourly', {})
+        times, values = hourly.get('time'), hourly.get('pm2_5')
+        if not isinstance(times, list) or not isinstance(values, list) or len(times) != len(values):
+            raise ValueError('Incomplete CAMS hourly arrays')
         rows=[]
         for timestamp,value in zip(times,values):
-            when=datetime.fromisoformat(timestamp).replace(tzinfo=MYT)
+            when = datetime.fromisoformat(timestamp)
+            when = when.astimezone(MYT) if when.tzinfo else when.replace(tzinfo=MYT)
             if when.minute or when.second: raise ValueError('Expected hourly timestamps')
             if rows and when<=datetime.fromisoformat(rows[-1]['time']): raise ValueError('Unordered CAMS hours')
             if value is not None and (isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or value<0):
@@ -76,10 +79,11 @@ class LiveAir:
                     self.last_attempt=now
                     try:
                         payload=self.fetcher();regions=parse_response(payload,self.nodes)
-                        # Do not accept a successful HTTP response containing an obsolete forecast window.
-                        wanted=hour(now).isoformat();future=(hour(now)+timedelta(hours=3)).isoformat()
-                        if any(not any(r['time']==wanted for r in n['rows']) or not any(r['time']==future for r in n['rows']) for n in regions):
-                            raise ValueError('CAMS response does not cover the current hour and +3h')
+                        # Reject obsolete batches while preserving gaps within a current forecast.
+                        reference = hour(now)
+                        start, end = reference.isoformat(), (reference + timedelta(hours=24)).isoformat()
+                        if not any(start <= row['time'] <= end for region in regions for row in region['rows']):
+                            raise ValueError('CAMS response does not overlap the current forecast window')
                         saved={'retrievedAt':now.isoformat(),'payload':payload}
                         self.path.parent.mkdir(parents=True,exist_ok=True)
                         temporary=self.path.with_suffix('.tmp');temporary.write_text(json.dumps(saved,allow_nan=False),encoding='utf-8');temporary.replace(self.path)

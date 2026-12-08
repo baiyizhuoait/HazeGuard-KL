@@ -195,7 +195,7 @@
       <div class="cockpit-grid">
 
         <!-- Hero Verdict & Planning Card (First on mobile!) -->
-        <article class="glass-panel hero-card" id="hero-card">
+        <article class="glass-panel hero-card" id="hero-card" data-level="missing">
           <div class="hero-header">
             <div class="hero-kicker">
               <span id="hero-area-label">吉隆坡 · 当前 PM2.5</span>
@@ -212,7 +212,7 @@
               <span class="hero-number" id="hero-pm">—</span>
               <span class="hero-unit">µg/m³</span>
             </div>
-            <span class="hero-level-pill" id="hero-level-pill" data-level="0">—</span>
+            <span class="hero-level-pill" id="hero-level-pill" hidden></span>
           </div>
 
           <!-- Clean Segmented Scale Gauge -->
@@ -222,14 +222,14 @@
               <span class="g-seg g1"></span>
               <span class="g-seg g2"></span>
               <span class="g-seg g3"></span>
-              <div class="gauge-pin" id="gauge-pin"></div>
+              <div class="gauge-pin" id="gauge-pin" hidden></div>
             </div>
             <div class="gauge-ticks">
               <span>0</span><span>15 <i>L1</i></span><span>35 <i>L2</i></span><span>55+ <i>L3</i></span>
             </div>
           </div>
 
-          <div class="verdict-box" id="verdict-box" data-level="0">
+          <div class="verdict-box" id="verdict-box">
             <p class="verdict-text" id="hero-advice">—</p>
           </div>
 
@@ -237,10 +237,10 @@
           <div class="horizon-strip">
             <div>
               <span class="horizon-label" id="horizon-label">3 小时后预测</span>
-              <div class="horizon-val-row">
+              <div class="horizon-val-row" data-level="missing">
                 <strong id="horizon-pm">—</strong>
                 <span class="horizon-unit">µg/m³</span>
-                <span class="horizon-level" id="horizon-level" data-level="0">—</span>
+                <span class="horizon-level" id="horizon-level" hidden></span>
               </div>
             </div>
             <span class="horizon-delta" id="horizon-delta">—</span>
@@ -268,7 +268,7 @@
           <div class="divider"></div>
 
           <!-- Best / Peak 3h Outing Windows -->
-          <div class="window-grid">
+          <div class="window-grid" hidden>
             <div class="window-tile" id="win-best-tile" data-kind="best" data-good="true">
               <div class="wt-head"><span class="wt-dot best"></span><span id="win-best-k">最适合外出</span></div>
               <div class="wt-time" id="win-best-t">—</div>
@@ -282,7 +282,7 @@
           </div>
 
           <!-- Audience Tabs (44px touch targets) -->
-          <div class="audience-block">
+          <div class="audience-block" hidden>
             <div class="pill-tabs" role="tablist" aria-label="分人群建议" id="persona-tabs" data-i18n-aria="personaLabel">
               <button class="pill-tab active" role="tab" aria-selected="true" data-persona="general">一般成人</button>
               <button class="pill-tab" role="tab" aria-selected="false" data-persona="sensitive">老幼孕</button>
@@ -462,6 +462,8 @@
         </div>
       </div>
 
+      <p id="rp-status" class="replay-status" role="status" hidden></p>
+
       <!-- Curated Notable Moments (Restored!) -->
       <div class="moments-strip" id="rp-moments-strip"></div>
 
@@ -518,7 +520,7 @@
               <span data-i18n="rpShowAllNodes">显示 23 个上风向节点</span>
             </label>
           </div>
-          <div id="rp-map-host" class="vector-map-host"></div>
+           <div id="rp-map-host" class="vector-map-host" aria-live="polite"></div>
           <div class="map-legend-row">
             <span><i class="dot-leg l0"></i>L0 &lt;15</span>
             <span><i class="dot-leg l1"></i>L1 15–35</span>
@@ -544,6 +546,7 @@
             <button type="button" class="subtab-btn" data-bench-tab="figures" data-i18n="tabFigures">诊断图表</button>
           </div>
         </div>
+        <p id="bench-version-note" class="card-sub" data-i18n="benchmarkVersions"></p>
         <div id="bench-table-panel" class="table-wrap">
           <table class="bench-table" id="bench-table">
             <thead id="bench-thead"></thead>

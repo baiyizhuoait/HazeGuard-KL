@@ -357,6 +357,9 @@ def main():
         ROOT / "assets/07/runtime/latest_cams.json", NODES + DISPLAY_ONLY_POINTS, LEVEL_THRESHOLDS)
     Handler.wind = LiveWind(ROOT / "assets/07/runtime/latest_wind.json", NODES)
     print(f"HazeGuard-KL preview: http://{args.host}:{args.port}", flush=True)
+    # 地图瓦片首屏会并发拉 20+ 个请求，库默认的 listen backlog 只有 5，
+    # 在手机上会成片拒连（浏览器里表现为 502 / 灰块）。放到 128。
+    ThreadingHTTPServer.request_queue_size = 128
     ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
 
 

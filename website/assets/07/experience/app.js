@@ -1213,9 +1213,14 @@
       state.live = JSON.parse(JSON.stringify(FB.liveFallback));
       state.live.status = 'cached'; state.liveSource = 'snapshot'; loaded = true;
     }
-    renderLiveView();
-    await minDelay;
-    if (veilToken) hideLoadingVeil(veilToken);
+    // 渲染出错也必须把遮罩关掉，否则手机上就是一片"白屏"，
+    // 而真正的原因埋在控制台里没人看得到。
+    try {
+      renderLiveView();
+    } finally {
+      await minDelay;
+      if (veilToken) hideLoadingVeil(veilToken);
+    }
   }
 
   async function loadMalaysia({ force = false } = {}) {

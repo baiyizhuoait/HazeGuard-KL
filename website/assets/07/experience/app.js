@@ -2188,4 +2188,13 @@
   }
 
   boot();
+
+  // 主屏应用：只有 https 或 localhost 才能注册（http://内网IP 会被浏览器拒绝）。
+  // 注册失败不影响页面本身，只是不能离线打开。
+  if ('serviceWorker' in navigator &&
+      (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+  }
 })();

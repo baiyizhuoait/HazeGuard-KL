@@ -1,0 +1,26 @@
+{
+  "name": "HazeGuard KL · 空气风险预警",
+  "short_name": "HazeGuard",
+  "description": "大吉隆坡 PM2.5 实时读数、未来 3 小时空气风险与 24 小时出行窗口。",
+  "lang": "zh-Hans",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f4f7f7",
+  "theme_color": "#19363e",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

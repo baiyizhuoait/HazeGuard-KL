@@ -12,6 +12,11 @@ from functools import lru_cache
 import importlib
 import json
 import mimetypes
+
+# 主屏应用需要的两种类型：Windows 注册表里通常没有 .webmanifest，
+# 缺了会被当成 octet-stream，浏览器就装不上。
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+mimetypes.add_type("text/javascript", ".js")
 from pathlib import Path
 import re
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer

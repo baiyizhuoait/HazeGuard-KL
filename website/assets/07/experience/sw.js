@@ -7,11 +7,11 @@
  * 明确不快取 /api/：实时空气与模型统计必须走网络，失败时由页面
  * 自己回落到内置快照（geo-and-fallback.js），这里不做第二次猜测。
  */
-const CACHE = 'hg-shell-v3';
+const CACHE = 'hg-shell-v4';
 const SHELL = [
   '/',
-  '/styles.css',
-  '/app.js?v=welcome-3',
+  '/styles.css?v=scenarios-4',
+  '/app.js?v=scenarios-4',
   '/geo-and-fallback.js',
   '/vendor/leaflet.css',
   '/vendor/leaflet.js',

@@ -178,6 +178,10 @@
       rpPlay: '▶ 播放',
       rpNext: '下一小时 ▶',
       rpIntervalLbl: '90% 自适应区间',
+      rpScenariosTest: '历史典型案例 · 完整测试集',
+      rpScenariosVal: '历史典型案例 · 完整验证集',
+      rpScenariosOffline: '历史典型案例 · 离线测试集样本',
+      rpScenariosHint: '案例不受上方所选日期限制。点击卡片可跳转到对应日期和时刻。',
       rpProbTitle: 'M6 有序概率分布 (L0 / L1 / L2 / L3)',
       rpRevealBtn: '揭示 +3h 实际 CAMS 结果',
       rpMapTitle: '26 节点跨境传输态势图',
@@ -308,6 +312,10 @@
       rpPlay: '▶ Play',
       rpNext: 'Next 1h ▶',
       rpIntervalLbl: '90% Adaptive Interval',
+      rpScenariosTest: 'Historical Scenarios — Explore the full test set',
+      rpScenariosVal: 'Historical Scenarios — Explore the full validation set',
+      rpScenariosOffline: 'Historical Scenarios — Offline test sample',
+      rpScenariosHint: 'These examples are independent of the selected date. Choose a card to replay its date and time.',
       rpProbTitle: 'M6 Ordinal Probabilities (L0 / L1 / L2 / L3)',
       rpRevealBtn: 'Reveal +3h CAMS Outcome',
       rpMapTitle: '26-Node Transboundary Transport Map',
@@ -1775,17 +1783,22 @@
     }
   }
 
+  function pauseReplay() {
+    state.rpPlaying = false;
+    clearInterval(state.rpTimer);
+    syncPlayButton();
+  }
+
   function resetReplayFrame() {
     state.rpRows = [];
     state.rpIdx = 0;
     state.rpSnapshot = null;
     state.rpSnapshotPending = false;
     state.rpFrame += 1;
-    state.rpPlaying = false;
     state.rpReveal = false;
-    clearInterval(state.rpTimer);
-    syncPlayButton();
+    pauseReplay();
     $('#rp-date').value = $('#rp-date').min = $('#rp-date').max = '';
+    $('#rp-scenarios').hidden = true;
     for (const id of ['rp-hour-select', 'rp-moments-strip', 'rp-chart-host', 'rp-outcome-text']) $(`#${id}`).replaceChildren();
     for (const id of ['rp-now-pm', 'rp-pred-pm', 'rp-interval-range', 'rp-prob-text']) {
       $(`#${id}`).textContent = '—';
@@ -1845,6 +1858,9 @@
 
   function renderNotableMoments() {
     const rows = state.rpRows; if (!rows.length) return;
+    const title = state.rpSource?.sample ? 'rpScenariosOffline'
+      : state.rpSplit === 'val' ? 'rpScenariosVal' : 'rpScenariosTest';
+    $('#rp-scenarios-title').textContent = I18N[state.lang][title];
     const ruleCol = { M5_val_tuned: 'pred_m5_tuned', M5_fixed: 'pred_m5_fixed', M6: 'pred_m6', M7: 'pred_m7' }[state.rpRule];
     let rise = null, drop = null, peak = null, seam = null;
     rows.forEach((r, i) => {
@@ -1869,7 +1885,19 @@
         <span class="moment-v">${m.v}</span>
         <span class="moment-t">${m.t} MYT</span>
       </button>`).join('');
-    $$('.moment-btn').forEach((b) => { b.onclick = () => { state.rpIdx = Number(b.dataset.momentIdx); renderReplayFrame(); }; });
+    $('#rp-scenarios').hidden = false;
+    $$('.moment-btn').forEach((b) => {
+      b.onclick = () => {
+        pauseReplay();
+        state.rpIdx = Number(b.dataset.momentIdx);
+        renderReplayFrame();
+        // The shortcuts sit below the map. Bring the selected time and forecast back into view.
+        const controls = $('#view-replay .control-bar');
+        const offset = controls.getBoundingClientRect().top - $('.topbar').getBoundingClientRect().bottom - 12;
+        if (offset < 0) window.scrollBy(0, offset);
+        $('#rp-date').focus({ preventScroll: true });
+      };
+    });
   }
 
   function syncDateAndHours(curRow) {
@@ -2102,9 +2130,10 @@
       try { localStorage.setItem('hg-redesign-lang', state.lang); } catch (_) {}
       applyLang(); renderLiveView();
       if ($('#malaysia-dialog')?.open) renderMalaysiaView();
+      if (state.rpRows.length) renderNotableMoments();
       if (state.view === 'replay') {
         renderReplayStatus();
-        if (state.rpRows.length) { renderNotableMoments(); renderReplayFrame({ refreshSnapshot: false }); }
+        if (state.rpRows.length) renderReplayFrame({ refreshSnapshot: false });
         else renderReplayMap();
       }
     };
@@ -2170,7 +2199,7 @@
       if (state.rpPlaying) {
         state.rpTimer = setInterval(() => {
           if (state.rpIdx < state.rpRows.length - 1) { state.rpIdx += 1; renderReplayFrame(); }
-          else { state.rpPlaying = false; syncPlayButton(); clearInterval(state.rpTimer); }
+          else pauseReplay();
         }, 1200);
       }
     };

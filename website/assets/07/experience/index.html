@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-title" content="HazeGuard">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="stylesheet" href="/vendor/leaflet.css">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=scenarios-4">
 </head>
 <body data-risk="0">
   <!-- Subtle Air-Ribbon Backdrop (from original cover air-field motion) -->
@@ -471,12 +471,9 @@
 
       <p id="rp-status" class="replay-status" role="status" hidden></p>
 
-      <!-- Curated Notable Moments (Restored!) -->
-      <div class="moments-strip" id="rp-moments-strip"></div>
-
       <!-- Main Replay Grid: Chart + 26-Node Transport Map -->
-      <div class="replay-grid">
-        <article class="glass-panel replay-chart-card">
+      <div class="glass-panel replay-grid">
+        <article class="replay-chart-card">
           <div class="rp-summary-row">
             <div class="rp-metric">
               <span class="rp-k" id="rp-issue-lbl">发布时刻 PM2.5</span>
@@ -507,16 +504,9 @@
               <span class="pb3" style="width:25%"></span>
             </div>
           </div>
-
-          <div class="outcome-bar">
-            <button id="rp-reveal-btn" class="btn-outline" type="button" aria-pressed="false" data-i18n="rpRevealBtn">揭示 +3h 实际 CAMS 结果</button>
-            <div id="rp-outcome-box" class="outcome-box" hidden>
-              <span id="rp-outcome-text">—</span>
-            </div>
-          </div>
         </article>
 
-        <article class="glass-panel replay-map-card">
+        <article class="replay-map-card">
           <div class="card-header">
             <div>
               <h2 data-i18n="rpMapTitle">26 节点跨境传输态势图</h2>
@@ -537,7 +527,24 @@
           </div>
           <p class="map-hover-info" id="rp-map-hover" data-i18n="rpMapHint">点击或悬停节点查看实况浓度与风速；点击 3 个 KL 受体可切换站点。</p>
         </article>
+
+        <div class="outcome-bar">
+          <button id="rp-reveal-btn" class="btn-outline" type="button" aria-pressed="false" data-i18n="rpRevealBtn">揭示 +3h 实际 CAMS 结果</button>
+          <div id="rp-outcome-box" class="outcome-box" hidden>
+            <span id="rp-outcome-text">—</span>
+          </div>
+        </div>
       </div>
+
+      <section id="rp-scenarios" class="glass-panel scenarios-card" aria-labelledby="rp-scenarios-title" hidden>
+        <div class="card-header">
+          <div>
+            <h2 id="rp-scenarios-title"></h2>
+            <p class="card-sub" data-i18n="rpScenariosHint">案例不受上方所选日期限制。点击卡片可跳转到对应日期和时刻。</p>
+          </div>
+        </div>
+        <div class="moments-strip" id="rp-moments-strip"></div>
+      </section>
 
       <!-- Benchmark / LOSO / Seasonal / Diagnostic Figures Tabs -->
       <article class="glass-panel benchmark-card">
@@ -623,6 +630,6 @@
 
   <script src="/vendor/leaflet.js"></script>
   <script src="geo-and-fallback.js"></script>
-  <script src="app.js?v=welcome-3"></script>
+  <script src="app.js?v=scenarios-4"></script>
 </body>
 </html>

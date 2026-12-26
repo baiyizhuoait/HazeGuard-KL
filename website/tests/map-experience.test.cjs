@@ -40,6 +40,12 @@ async function screenshot(page, name) {
   await page.screenshot({ path: path.join(screenshots, name) });
 }
 
+async function openDashboard(page) {
+  await page.goto(base, { waitUntil: 'domcontentloaded' });
+  await page.locator('#btn-skip-veil').click();
+  await page.locator('#loading-veil').waitFor({ state: 'hidden' });
+}
+
 async function liveFixture(page, regions) {
   await page.route('**/api/live*', (route) => {
     if (new URL(route.request().url()).pathname === '/api/live_wind') return route.fulfill({ json: { vectors: [] } });
@@ -54,9 +60,8 @@ test('missing location clears advice and windows while an actual zero remains L0
     region('Port_Klang', [['10:00', null], ['11:00', null]]),
     region('Sepang', [['10:00', 0]]),
   ]);
-  await page.goto(base, { waitUntil: 'domcontentloaded' });
+  await openDashboard(page);
   await expectText(page, '#hero-pm', '22.0');
-  await page.locator('#loading-veil').waitFor({ state: 'hidden' });
   assert.equal(await page.locator('#win-best-t').isVisible(), true);
 
   await page.locator('.region-card[data-area="Port_Klang"]').click();
@@ -111,9 +116,8 @@ for (const direct of [false, true]) {
       await liveFixture(page, regions);
     }
 
-    await page.goto(base, { waitUntil: 'domcontentloaded' });
+    await openDashboard(page);
     await expectText(page, '#hero-pm', '12.0');
-    await page.locator('#loading-veil').waitFor({ state: 'hidden' });
     await page.locator('#btn-toggle-compare').click();
     await expectText(page, '#compare-copy', '7.0 µg/m³');
     await page.locator('#live-departure').selectOption('6');
@@ -148,9 +152,9 @@ test('offline test → val → test clears replay data and matches only exact ma
   await liveFixture(page, [region('KL_City', [['10:00', 22]])]);
   await page.route('**/api/series?*', (route) => route.abort('failed'));
   await page.route('**/api/snapshot?*', (route) => route.abort('failed'));
-  await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.locator('#loading-veil').waitFor({ state: 'hidden' });
+  await openDashboard(page);
   await page.locator('#nav-replay').click();
+  await expectText(page, '#rp-scenarios-title', '离线测试集样本');
   await expectText(page, '#rp-status', '离线测试集样本 · 吉隆坡 · 2026-03-15 05:00 – 2026-03-19 04:00 MYT');
   await page.locator('#rp-chart-host svg').waitFor();
   await page.locator('#rp-date').fill('2026-03-15');
@@ -163,6 +167,7 @@ test('offline test → val → test clears replay data and matches only exact ma
 
   await page.locator('#rp-split').selectOption('val');
   await expectText(page, '#rp-status', '离线状态下无验证集回放');
+  assert.equal(await page.locator('#rp-scenarios').isVisible(), false);
   await expectText(page, '#rp-map-host', '该时刻无地图快照');
   assert.equal(await page.locator('#rp-chart-host svg, #rp-map-host svg, .moment-btn').count(), 0);
   assert.equal(await page.locator('#rp-now-pm').textContent(), '—');
@@ -175,6 +180,7 @@ test('offline test → val → test clears replay data and matches only exact ma
   await expectText(page, '#rp-map-host', 'No map snapshot for this time');
   await page.locator('#rp-split').selectOption('test');
   await expectText(page, '#rp-status', 'Offline test-set sample');
+  await expectText(page, '#rp-scenarios-title', 'Offline test sample');
   await page.locator('#rp-chart-host svg').waitFor();
   await page.locator('#rp-date').fill('2026-03-15');
   await page.locator('#rp-hour-select').selectOption('0');
@@ -185,18 +191,35 @@ test('offline test → val → test clears replay data and matches only exact ma
 test('local replay API serves distinct splits and the mixed benchmark displays frozen scores', async (t) => {
   const page = await browserTest(t);
   await liveFixture(page, [region('KL_City', [['10:00', 22]])]);
-  await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.locator('#loading-veil').waitFor({ state: 'hidden' });
+  await openDashboard(page);
   const testResponse = page.waitForResponse('**/api/series?node=KL_City&split=test');
   await page.locator('#nav-replay').click();
   const testSeries = await (await testResponse).json();
   await page.locator('#rp-chart-host svg').waitFor();
   assert.equal(await page.locator('#rp-status').isVisible(), false);
   const testDate = await page.locator('#rp-date').inputValue();
+  await expectText(page, '#rp-scenarios-title', '完整测试集');
+  await page.locator('#btn-lang').click();
+  await expectText(page, '#rp-scenarios-title', 'full test set');
+  await expectText(page, '#rp-scenarios .card-sub', 'independent of the selected date');
+  await page.locator('#rp-map-host svg').waitFor();
+  const positions = await Promise.all(['.replay-chart-card', '.replay-map-card', '#rp-reveal-btn', '#rp-scenarios', '.benchmark-card']
+    .map((selector) => page.locator(selector).boundingBox()));
+  const [chart, map, reveal, scenarios, benchmark] = positions;
+  assert.ok(Math.max(chart.y + chart.height, map.y + map.height) <= reveal.y);
+  assert.ok(reveal.y + reveal.height <= scenarios.y && scenarios.y + scenarios.height <= benchmark.y);
+  const cards = page.locator('#rp-scenarios .moment-btn');
+  assert.equal(await cards.count(), 4);
+  const moment = await cards.first().locator('.moment-t').textContent();
+  await cards.first().click();
+  assert.equal(await page.locator('#rp-date').inputValue(), moment.slice(0, 10));
+  assert.equal(await page.locator('#rp-hour-select option:checked').textContent(), moment.slice(11, 16));
+  await page.locator('#btn-lang').click();
 
   const valResponse = page.waitForResponse('**/api/series?node=KL_City&split=val');
   await page.locator('#rp-split').selectOption('val');
   const valSeries = await (await valResponse).json();
+  await expectText(page, '#rp-scenarios-title', '完整验证集');
   await page.locator('#rp-chart-host svg').waitFor();
   assert.equal(await page.locator('#rp-status').isVisible(), false);
   assert.notEqual(await page.locator('#rp-date').inputValue(), testDate);
@@ -238,8 +261,7 @@ test('bootstrap honours the fixed-width interval version instead of the built-in
   };
   await page.route('**/api/bootstrap*', (route) => route.fulfill({ json: boot }));
 
-  await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.locator('#loading-veil').waitFor({ state: 'hidden' });
+  await openDashboard(page);
 
   await expectText(page, '#trust-model-v', '75.3%');
   await expectText(page, '#trust-model-p', '83.3%');
@@ -269,8 +291,7 @@ test('offline snapshot keeps the local bootstrap statistics and reports the snap
   };
   await page.route('**/api/bootstrap*', (route) => route.fulfill({ json: boot }));
 
-  await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.locator('#loading-veil').waitFor({ state: 'hidden' });
+  await openDashboard(page);
 
   await expectText(page, '#status-text', '快照');
   const status = (await page.locator('#status-text').textContent()).trim();

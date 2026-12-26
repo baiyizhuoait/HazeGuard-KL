@@ -20,8 +20,8 @@
   <!-- Subtle Air-Ribbon Backdrop (from original cover air-field motion) -->
   <canvas id="fluid-bg" class="fluid-bg" aria-hidden="true"></canvas>
 
-  <!-- Brief Non-Blocking Loading / Refresh Veil -->
-  <div id="loading-veil" class="loading-veil" role="status" aria-live="polite" hidden>
+  <!-- Manual welcome screen, also used during data refresh -->
+  <div id="loading-veil" class="loading-veil" role="group" aria-labelledby="loading-label" hidden>
     <canvas id="loading-air" class="loading-air" aria-hidden="true"></canvas>
     <div class="loading-card glass-panel">
       <div class="loading-brand">
@@ -32,7 +32,7 @@
         </span>
         <span>HazeGuard / KL</span>
       </div>
-      <p id="loading-label" class="loading-label" data-i18n="loadingLabel">正在读取大吉隆坡实时空气与风场…</p>
+      <p id="loading-label" class="loading-label" data-i18n="loadingLabel">按 Enter 键或点击下方按钮进入</p>
       <button id="btn-skip-veil" class="btn-outline-sm" type="button" data-i18n="skipVeil">立即进入</button>
     </div>
   </div>
@@ -623,6 +623,6 @@
 
   <script src="/vendor/leaflet.js"></script>
   <script src="geo-and-fallback.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=welcome-3"></script>
 </body>
 </html>

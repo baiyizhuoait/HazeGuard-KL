@@ -110,7 +110,7 @@
       splitVal: 'Validation · 2025–26',
       navLive: '实时空气',
       navReplay: '模型验证',
-      loadingLabel: '正在连接 CAMS 区域空气与风场…',
+      loadingLabel: '按 Enter 键或点击下方按钮进入',
       loadingRefresh: '正在刷新最新 CAMS 实况与预报…',
       skipVeil: '立即进入',
       openMalaysiaRef: '查看全马参考 ↗',
@@ -240,7 +240,7 @@
       splitVal: 'Validation · 2025–26',
       navLive: 'Live Air',
       navReplay: 'Model Replay',
-      loadingLabel: 'Connecting to CAMS regional air & wind field…',
+      loadingLabel: 'Press Enter or click below to start',
       loadingRefresh: 'Refreshing latest CAMS forecast…',
       skipVeil: 'Enter now',
       openMalaysiaRef: 'Malaysia overview ↗',
@@ -625,7 +625,8 @@
 
   function showLoadingVeil(kind = 'boot') {
     const veil = $('#loading-veil');
-    if (!veil || !state.motion || reducedMotion()) return 0;
+    const animate = state.motion && !reducedMotion();
+    if (!veil || (!animate && kind === 'refresh')) return 0;
     state.veilToken += 1;
     const token = state.veilToken;
     if (state.veilRaf && window.cancelAnimationFrame) window.cancelAnimationFrame(state.veilRaf);
@@ -635,6 +636,7 @@
       : (I18N[state.lang].loadingLabel);
     veil.classList.remove('leaving');
     veil.hidden = false;
+    if (!animate) return token;
 
     const canvas = $('#loading-air');
     const ctx = canvas?.getContext?.('2d');
@@ -720,6 +722,8 @@
     try {
       const map = window.L.map(container, {
         zoomControl: false, attributionControl: true, minZoom: 8, maxZoom: 13, preferCanvas: true,
+        // Scrolling to the audience tabs must scroll the page, not zoom into the cursor.
+        scrollWheelZoom: false, doubleClickZoom: 'center',
       }).setView([2.97, 101.60], 10);
 
       const tiles = window.L.tileLayer('/tiles/{z}/{x}/{y}.png', {
@@ -744,6 +748,16 @@
       state.leafletMap = map;
       state.leafletMarkers = window.L.layerGroup().addTo(map);
       fitLeafletBounds(false);
+
+      // The adjacent advice and comparison panels change the height of this grid row.
+      // Keep the current geographic center and zoom, including a manually panned view.
+      const mapSizeObserver = new ResizeObserver(() => {
+        if (container.clientWidth && container.clientHeight) {
+          map.invalidateSize({ animate: false, pan: true, debounceMoveend: true });
+        }
+      });
+      mapSizeObserver.observe(container);
+      map.once('unload', () => mapSizeObserver.disconnect());
 
       fetch('/states.geojson')
         .then((r) => (r.ok ? r.json() : null))
@@ -1178,10 +1192,11 @@
       referenceTime: refIso, validTime: validIso, ageSeconds: 0, nativeScaleKm: 45, regions };
   }
 
-  async function loadLive({ force = false, withVeil = false } = {}) {
+  async function loadLive({ force = false } = {}) {
     $('#status-text').textContent = isZh() ? '正在更新…' : 'Updating…';
-    const veilToken = withVeil ? showLoadingVeil(force ? 'refresh' : 'boot') : 0;
-    const minDelay = veilToken ? new Promise((r) => setTimeout(r, force ? 680 : 880)) : Promise.resolve();
+    // A data refresh owns only its transient overlay, never the welcome screen.
+    const veilToken = force ? showLoadingVeil('refresh') : 0;
+    const minDelay = veilToken ? new Promise((r) => setTimeout(r, 680)) : Promise.resolve();
     let loaded = false;
     try {
       // 三件事各自独立成败：外部空气断了，本地模型统计仍要能读到。
@@ -2096,8 +2111,8 @@
     $('#btn-theme').onclick = () => applyTheme(state.theme === 'dark' ? 'light' : 'dark');
     $('#btn-motion').onclick = () => applyMotion(!state.motion);
     $('#btn-skip-veil').onclick = () => hideLoadingVeil(state.veilToken, { immediate: true });
-    $('#btn-refresh').onclick = () => { loadLive({ force: true, withVeil: true }); if ($('#malaysia-dialog')?.open) loadMalaysia({ force: true }); };
-    $('#btn-retry-live').onclick = () => loadLive({ force: true, withVeil: true });
+    $('#btn-refresh').onclick = () => { loadLive({ force: true }); if ($('#malaysia-dialog')?.open) loadMalaysia({ force: true }); };
+    $('#btn-retry-live').onclick = () => loadLive({ force: true });
 
     $('#place-search').addEventListener('input', performSearch);
     $('#place-search').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#search-results').hidden = true; if (e.key === 'Enter') $('#search-results').querySelector('button')?.click(); });
@@ -2186,9 +2201,29 @@
 
     applyTheme(state.theme); applyLang(); wireEvents();
     applyMotion(savedMotion ? savedMotion === 'on' : !reducedMotion());
-    initLiveMap(); loadLive({ withVeil: true });
+    showLoadingVeil('boot');
+    const enter = $('#btn-skip-veil');
+    const background = $$('.skip-link, .topbar, #main-content, .site-footer');
+    background.forEach(el => { el.inert = true; });
+    const root = document.documentElement;
+    const previousOverflow = root.style.overflow;
+    root.style.overflow = 'hidden';
+    function onEnter(event) {
+      if (event.key !== 'Enter' || event.isComposing || event.repeat ||
+          event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      enter.click();
+    }
+    document.addEventListener('keydown', onEnter);
+    enter.addEventListener('click', () => {
+      document.removeEventListener('keydown', onEnter);
+      root.style.overflow = previousOverflow;
+      background.forEach(el => { el.inert = false; });
+      if (q.get('view') === 'malaysia') openMalaysiaDialog();
+    }, { once: true });
+    enter.focus({ preventScroll: true });
+    initLiveMap(); loadLive();
     if (q.get('view') === 'replay') switchView('replay');
-    else if (q.get('view') === 'malaysia') openMalaysiaDialog();
     setInterval(() => { if (!document.hidden && state.view === 'live') loadLive(); }, 5 * 60 * 1000);
   }
 

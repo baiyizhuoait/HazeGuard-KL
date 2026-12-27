@@ -53,6 +53,78 @@ async function liveFixture(page, regions) {
   });
 }
 
+async function checkAreaMap(page, selected, fallback = false) {
+  assert.equal(await page.locator('#live-svg-fallback').isVisible(), fallback);
+  const map = page.locator(fallback ? '#live-svg-fallback' : '#live-leaflet-map');
+  assert.equal(await map.locator('.hg-map-node.selected').getAttribute('data-map-area'), selected);
+  const frame = await map.boundingBox();
+  const pins = await map.locator('.hg-map-node').evaluateAll((nodes) =>
+    nodes.map((node) => node.getBoundingClientRect().toJSON()));
+  assert.equal(pins.length, 4);
+  for (const [i, pin] of pins.entries()) {
+    assert.ok(pin.left >= frame.x && pin.right <= frame.x + frame.width &&
+      pin.top >= frame.y && pin.bottom <= frame.y + frame.height, `${selected}: pin ${i} was clipped`);
+    for (const other of pins.slice(i + 1)) {
+      assert.ok(pin.right <= other.left || pin.left >= other.right ||
+        pin.bottom <= other.top || pin.top >= other.bottom, `${selected}: labels overlap`);
+    }
+  }
+  return pins.map((pin) => pin.left - frame.x);
+}
+
+test('city selections retain a regional view with four readable labels on desktop and mobile', async (t) => {
+  const page = await browserTest(t);
+  await liveFixture(page, regionNames.map((id) => region(id, [['10:00', 123.4], ['13:00', 38.5]])));
+  await openDashboard(page);
+  await page.locator('#btn-lang').click();
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 930 });
+    for (const id of regionNames) {
+      await page.locator(`.region-card[data-area="${id}"]`).click();
+      const x = await checkAreaMap(page, id);
+      if (id === 'KL_City') {
+        await page.locator('[data-map-jump="Port_Klang"]').click();
+        const shifted = await checkAreaMap(page, 'Port_Klang');
+        assert.ok(shifted[0] >= x[0] && shifted[0] - x[0] < 80);
+        if (width === 1440) assert.ok(shifted[0] > x[0] + 10);
+        assert.ok(Math.abs((shifted[1] - shifted[0]) - (x[1] - x[0])) <= 2);
+      }
+    }
+    await page.locator('.hg-map-node[data-map-area="Sepang"]').click();
+    await checkAreaMap(page, 'Sepang');
+    await page.locator('#btn-map-zin').click();
+    await page.locator('#btn-map-fit').click();
+    await checkAreaMap(page, 'Sepang');
+  }
+});
+
+test('failed detail tiles use local overview tiles without disabling the map', async (t) => {
+  const page = await browserTest(t);
+  await liveFixture(page, regionNames.map((id) => region(id, [['10:00', 23.5]])));
+  await page.route('**/tiles/10/**', (route) => route.fulfill({ status: 404, body: '' }));
+  await openDashboard(page);
+  await page.waitForFunction(() => document.querySelectorAll('.leaflet-tile[style*="/tiles/9/"]').length >= 4, null, { timeout: 8000 });
+  await page.locator('.region-card[data-area="Port_Klang"]').click();
+  await checkAreaMap(page, 'Port_Klang');
+  await page.locator('[data-map-time="plus3"]').click();
+  await checkAreaMap(page, 'Port_Klang');
+});
+
+test('the offline outline map keeps the same four clickable labels when Leaflet is unavailable', async (t) => {
+  const page = await browserTest(t);
+  await page.route('**/vendor/leaflet.js', (route) => route.abort('failed'));
+  await liveFixture(page, regionNames.map((id) => region(id, [['10:00', 23.5]])));
+  await openDashboard(page);
+  await page.locator('#btn-lang').click();
+  await checkAreaMap(page, 'KL_City', true);
+  await page.locator('[data-fb-area="Port_Klang"]').click();
+  await checkAreaMap(page, 'Port_Klang', true);
+  await page.setViewportSize({ width: 360, height: 840 });
+  await page.locator('#live-svg-fallback.compact-pins').waitFor();
+  await page.locator('[data-fb-area="Hulu_Langat"]').click();
+  await checkAreaMap(page, 'Hulu_Langat', true);
+});
+
 test('missing location clears advice and windows while an actual zero remains L0', async (t) => {
   const page = await browserTest(t);
   await liveFixture(page, [

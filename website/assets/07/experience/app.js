@@ -5,7 +5,7 @@
   const AREAS = [
     { id: 'KL_City', zh: '吉隆坡', en: 'Kuala Lumpur', subZh: '市区 · 关联 Shah Alam / PJ', subEn: 'City · incl. Shah Alam / PJ', lat: 3.107, lon: 101.726,
       // 往左上让一点，避免和东南侧 Hulu Langat 的气泡挤在一起
-      labelAnchor: [104, 54],
+      labelAnchor: [104, 60],
       aliases: ['kuala lumpur', 'kl', '吉隆坡', '市中心', 'batu muda', 'petaling jaya', 'pj', 'shah alam', '莎阿南'] },
     { id: 'Port_Klang', zh: '巴生港', en: 'Port Klang', subZh: '港口海岸 · 独立格点', subEn: 'Port & coast · independent grid', lat: 3.000, lon: 101.392,
       aliases: ['port klang', '巴生港', '巴生', 'klang', '港口'] },
@@ -132,7 +132,7 @@
       mapNow: '出发时刻',
       mapPlus3: '+3h 预测',
       mapScrub: '随曲线',
-      mapFit: '总览三区',
+      mapFit: '区域总览',
       modelReceptor: '团队模型受体',
       readingOnly: '仅 CAMS 读数',
       displayModelNote: '团队模型仅预测吉隆坡、巴生港和雪邦。',
@@ -266,7 +266,7 @@
       mapNow: 'Departure',
       mapPlus3: '+3h Forecast',
       mapScrub: 'Sync Curve',
-      mapFit: 'Fit 3 Areas',
+      mapFit: 'Fit All Areas',
       modelReceptor: 'Team model receptor',
       readingOnly: 'CAMS reading only',
       displayModelNote: 'The team model covers KL City, Port Klang, and Sepang.',
@@ -721,9 +721,8 @@
 
   function initLiveMap() {
     const container = $('#live-leaflet-map');
-    const fallbackEl = $('#live-svg-fallback');
     if (!window.L || !container) {
-      renderMapFallback();
+      initMapFallback();
       return;
     }
 
@@ -731,37 +730,48 @@
       const map = window.L.map(container, {
         zoomControl: false, attributionControl: true, minZoom: 8, maxZoom: 13, preferCanvas: true,
         // Scrolling to the audience tabs must scroll the page, not zoom into the cursor.
-        scrollWheelZoom: false, doubleClickZoom: 'center',
+        scrollWheelZoom: false, doubleClickZoom: 'center', zoomAnimation: false,
       }).setView([2.97, 101.60], 10);
 
-      const tiles = window.L.tileLayer('/tiles/{z}/{x}/{y}.png', {
+      const tileOptions = {
         minNativeZoom: 9, maxNativeZoom: 11, minZoom: 8, maxZoom: 13,
+        // Leaflet reserves Util.emptyImageUrl for cancelled requests and skips tileerror for it.
+        errorTileUrl: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/%3E',
+      };
+      const tiles = window.L.tileLayer('/tiles/{z}/{x}/{y}.png', {
+        ...tileOptions,
         attribution: 'Tiles © Esri, OSM · CAMS 45 km',
-      }).addTo(map);
-
-      window.L.tileLayer('/labels/{z}/{x}/{y}.png', {
-        minNativeZoom: 9, maxNativeZoom: 11, minZoom: 8, maxZoom: 13, opacity: 0.72,
-      }).addTo(map);
-
-      let tileErrors = 0;
-      tiles.on('tileerror', () => {
-        tileErrors += 1;
-        if (tileErrors >= 4) {
-          container.hidden = true;
-          fallbackEl.hidden = false;
-          renderMapFallback();
-        }
       });
+      // A missing tile must never replace the entire interactive map. Use the
+      // matching part of the bundled overview tile underneath the transparent image.
+      tiles.on('tileerror', ({ tile, coords: { x, y, z } }) => {
+        if (z <= tileOptions.minNativeZoom) return;
+        const scale = 2 ** (z - tileOptions.minNativeZoom);
+        const parent = `/tiles/${tileOptions.minNativeZoom}/${Math.floor(x / scale)}/${Math.floor(y / scale)}.png`;
+        const size = tiles.getTileSize().x;
+        tile.style.background = `url("${parent}") ${-(x % scale) * size}px ${-(y % scale) * size}px / ${size * scale}px no-repeat`;
+      });
+      tiles.addTo(map);
+      window.L.tileLayer('/labels/{z}/{x}/{y}.png', { ...tileOptions, opacity: 0.72 }).addTo(map);
 
       state.leafletMap = map;
       state.leafletMarkers = window.L.layerGroup().addTo(map);
-      fitLeafletBounds(false);
+      fitLeafletBounds(false, areaMeta(state.area));
 
       // The adjacent advice and comparison panels change the height of this grid row.
       // Keep the current geographic center and zoom, including a manually panned view.
+      let lastWidth = container.clientWidth;
       const mapSizeObserver = new ResizeObserver(() => {
         if (container.clientWidth && container.clientHeight) {
           map.invalidateSize({ animate: false, pan: true, debounceMoveend: true });
+          // Reframe only on width changes. Switching audience or expanding the
+          // comparison panel changes height and must preserve a manually panned view.
+          if (lastWidth !== container.clientWidth) {
+            const wasCompact = container.classList.contains('compact-pins');
+            lastWidth = container.clientWidth;
+            fitLeafletBounds(false, areaMeta(state.area));
+            if (wasCompact !== container.classList.contains('compact-pins')) paintLiveMap();
+          }
         }
       });
       mapSizeObserver.observe(container);
@@ -784,18 +794,63 @@
       paintLiveMap();
     } catch (_) {
       container.hidden = true;
-      fallbackEl.hidden = false;
-      renderMapFallback();
+      initMapFallback();
     }
   }
 
-  function fitLeafletBounds(animate = true) {
-    if (!state.leafletMap) return;
-    // 展示点也要纳入初始视野，否则 Hulu Langat 在地图右缘之外，只看得见城市胶囊
-    state.leafletMap.fitBounds(AREAS.map((a) => [a.lat, a.lon]), {
-      paddingTopLeft: [45, 45], paddingBottomRight: [45, 45], maxZoom: 10.6,
-      animate: animate && !reducedMotion(), duration: 0.8,
+  function mapInsets(container) {
+    // The western and eastern labels extend beyond their geographic points.
+    const compact = container.clientWidth < 410;
+    container.classList.toggle('compact-pins', compact);
+    return { left: compact ? 50 : 86, right: compact ? 84 : 154, top: 72, bottom: 46 };
+  }
+
+  // Always start at the same midpoint. Limit the bias toward the selected
+  // point to keep all four labels inside the map, even after repeated clicks.
+  function framedAxis(size, start, end, before, after, focus) {
+    const mid = (start + end) / 2;
+    const desired = mid + ((focus ?? mid) - mid) * 0.24;
+    return Math.max(end + after - size / 2, Math.min(desired, start - before + size / 2));
+  }
+
+  function fitLeafletBounds(animate = true, focus = null) {
+    const map = state.leafletMap;
+    if (!map || !map.getContainer().clientWidth) return;
+    map.stop();
+    map.invalidateSize({ animate: false, pan: true });
+    const size = map.getSize();
+    const bounds = window.L.latLngBounds(AREAS.map((a) => [a.lat, a.lon]));
+    const { left, right, top, bottom } = mapInsets(map.getContainer());
+    const zoom = Math.min(10, map.getBoundsZoom(bounds, false, [left + right, top + bottom]));
+    const nw = map.project(bounds.getNorthWest(), zoom);
+    const se = map.project(bounds.getSouthEast(), zoom);
+    const target = focus && map.project([focus.lat, focus.lon], zoom);
+    const center = [
+      framedAxis(size.x, nw.x, se.x, left, right, target?.x),
+      framedAxis(size.y, nw.y, se.y, top, bottom, target?.y),
+    ];
+    map.setView(map.unproject(center, zoom), zoom, {
+      animate: animate && state.motion && !reducedMotion() && map.getZoom() === zoom, duration: 0.32,
     });
+  }
+
+  function liveMapPin(area, offset, compact) {
+    const region = regionById(area.id);
+    const val = regionValueAtOffset(region, offset);
+    const color = LEVEL_HEX[val.lv] ?? MISSING_HEX;
+    const glow = LEVEL_GLOWS[val.lv] ?? 'transparent';
+    const isSel = state.area === area.id;
+    const displayOnly = (region?.model ?? area.model) === false;
+    const labelName = (isZh() ? area.zh : area.en).split(' · ')[0];
+    const name = displayOnly ? `${labelName} · ${I18N[state.lang].readingOnly}` : labelName;
+    const reading = sampleLabel(val, offset);
+    const markerLabel = `${name} · ${reading}`;
+    // Move the hit target along with the label on narrow screens.
+    const anchorX = compact && area.id === 'Port_Klang' ? 38 : 74;
+    const iconAnchor = area.labelAnchor || (displayOnly ? [compact ? 54 : 16, 14] : [anchorX, 17]);
+    const html = `<span class="hg-map-node ${isSel ? 'selected' : ''} ${displayOnly ? 'reading-only' : ''}" data-map-area="${area.id}" data-level="${val.lv ?? 'missing'}" style="--node-color:${color};--node-glow:${glow}">
+      <span class="hg-map-dot"></span><span>${labelName}</span><span class="hg-map-val">${reading}</span></span>`;
+    return { color, isSel, displayOnly, markerLabel, iconAnchor, html };
   }
 
   function paintLiveMap() {
@@ -834,43 +889,24 @@
       });
     }
 
+    const compact = map.getContainer().classList.contains('compact-pins');
     AREAS.forEach((area) => {
-      const r = regionById(area.id);
-      const val = regionValueAtOffset(r, offset);
-      const color = LEVEL_HEX[val.lv] ?? MISSING_HEX;
-      const glow = LEVEL_GLOWS[val.lv] ?? 'transparent';
-      const isSel = state.area === area.id;
-
-      const displayOnly = (r?.model ?? area.model) === false;
-      if (!displayOnly) {
+      const { color, isSel, displayOnly, markerLabel, iconAnchor, html } = liveMapPin(area, offset, compact);
+      if (!displayOnly || isSel) {
         window.L.circle([area.lat, area.lon], {
           radius: isSel ? 12500 : 9000, color, weight: isSel ? 1.5 : 0.8,
+          dashArray: displayOnly ? '5 5' : null, fill: !displayOnly,
           opacity: isSel ? 0.55 : 0.25, fillColor: color, fillOpacity: isSel ? 0.18 : 0.08, interactive: false,
         }).addTo(state.leafletMarkers);
       }
 
-      const labelName = isZh() ? area.zh.split(' · ')[0] : area.en.split(' · ')[0];
-      const readingOnly = I18N[state.lang].readingOnly;
-      const name = displayOnly ? `${labelName} · ${readingOnly}` : labelName;
-      const reading = sampleLabel(val, offset);
-      const markerLabel = `${name} · ${reading}`;
-      const html = `<div class="hg-map-node ${isSel ? 'selected' : ''} ${displayOnly ? 'reading-only' : ''}" data-level="${val.lv ?? 'missing'}" style="--node-color:${color};--node-glow:${glow}">
-        <span class="hg-map-dot"></span><span>${labelName}</span><span class="hg-map-val">${reading}</span></div>`;
       const marker = window.L.marker([area.lat, area.lon], {
         title: markerLabel,
         zIndexOffset: isSel ? 900 : 400,
-        icon: window.L.divIcon({ html, className: 'hg-node-wrap', iconSize: [148, 34], iconAnchor: area.labelAnchor || [displayOnly ? 10 : 74, 17] }),
+        icon: window.L.divIcon({ html, className: 'hg-node-wrap', iconSize: null, iconAnchor }),
       }).addTo(state.leafletMarkers);
       marker.getElement()?.setAttribute('aria-label', markerLabel);
-      marker.on('click', () => {
-        selectPlace(area.id);
-        if (displayOnly) {
-          const mapOffset = getMapHourOffset();
-          const sample = regionValueAtOffset(r, mapOffset);
-          window.L.popup({ autoPan: false }).setLatLng([area.lat, area.lon])
-            .setContent(`${name}<br>${sampleLabel(sample, mapOffset)}${sample.lv != null ? ' µg/m³' : ''}`).openOn(map);
-        }
-      });
+      marker.on('click', () => selectPlace(area.id));
     });
 
     if (state.userMarker) { map.removeLayer(state.userMarker); state.userMarker = null; }
@@ -965,47 +1001,53 @@
     requestAnimationFrame(frame);
   }
 
-  function renderMapFallback() {
+  function initMapFallback() {
     const host = $('#live-svg-fallback');
     if (!host) return;
     host.hidden = false;
-    const offset = getMapHourOffset();
-    const paths = FB.landPaths || [];
-    const b = FB.mapBounds || { lon0: 94.5, lon1: 115.5, lat0: -4.2, lat1: 7.2, w: 640, h: 360 };
-    const proj = (lon, lat) => [((lon - b.lon0) / (b.lon1 - b.lon0)) * b.w, ((b.lat1 - lat) / (b.lat1 - b.lat0)) * b.h];
+    $('.map-tool-group').hidden = true;
+    new ResizeObserver(renderMapFallback).observe(host);
+    renderMapFallback();
+  }
 
+  function renderMapFallback() {
+    const host = $('#live-svg-fallback');
+    const w = host.clientWidth, h = host.clientHeight;
+    if (!w || !h) return;
+    const offset = getMapHourOffset();
+    const b = FB.mapBounds || { lon0: 94.5, lon1: 115.5, lat0: -4.2, lat1: 7.2, w: 640, h: 360 };
+    const points = AREAS.map((area) => ({
+      area, x: (area.lon - b.lon0) * b.w / (b.lon1 - b.lon0), y: (b.lat1 - area.lat) * b.h / (b.lat1 - b.lat0),
+    }));
+    const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+    const west = Math.min(...xs), east = Math.max(...xs), north = Math.min(...ys), south = Math.max(...ys);
+    const focus = points.find((p) => p.area.id === state.area);
+    const { left, right, top, bottom } = mapInsets(host);
+    const compact = host.classList.contains('compact-pins');
+    const scale = Math.min(24, (w - left - right) / (east - west), (h - top - bottom) / (south - north));
+    const dx = w / 2 - framedAxis(w, west * scale, east * scale, left, right, focus.x * scale);
+    const dy = h / 2 - framedAxis(h, north * scale, south * scale, top, bottom, focus.y * scale);
+
+    // Scale the geography only. HTML labels retain the same font and hit area as Leaflet pins.
     const landCol = state.theme === 'dark' ? '#172832' : '#d8e3de';
     const landStroke = state.theme === 'dark' ? '#2c4755' : '#a8bab2';
-
-    const nodesHtml = AREAS.map((area) => {
-      const [cx, cy] = proj(area.lon, area.lat);
-      const val = regionValueAtOffset(regionById(area.id), offset);
-      const col = LEVEL_HEX[val.lv] ?? MISSING_HEX;
-      const isSel = state.area === area.id;
-      const lbl = isZh() ? area.zh.split(' · ')[0] : area.en.split(' · ')[0];
-      const displayOnly = area.model === false;
-      const reading = sampleLabel(val, offset);
-      const name = displayOnly ? `${lbl} · ${I18N[state.lang].readingOnly}` : lbl;
-      const markerLabel = `${name} · ${reading}`;
-      return `<g class="fb-node" data-fb-area="${area.id}" role="button" tabindex="0" aria-label="${markerLabel}" style="cursor:pointer">
-        <title>${markerLabel}</title>
-        ${displayOnly ? '' : `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 5.2 : 3.5}" fill="${col}" opacity="0.22"/>`}
-        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 2.1 : 1.5}" fill="${displayOnly ? 'none' : col}" stroke="${displayOnly ? col : '#fff'}" stroke-width="${displayOnly ? 0.8 : 0.5}"/>
-        <text x="${(cx + 2.8).toFixed(1)}" y="${(cy + (displayOnly ? -2.8 : 0.9)).toFixed(1)}" font-size="2.6" font-weight="700" fill="var(--ink)">${lbl} ${reading}</text>
-      </g>`;
-    }).join('');
-
-    host.innerHTML = `<svg viewBox="186 105 56 54" preserveAspectRatio="xMidYMid slice">
-      <g fill="${landCol}" stroke="${landStroke}" stroke-width="0.35">${paths.map((d) => `<path d="${d}"/>`).join('')}</g>
-      ${nodesHtml}</svg>`;
-    host.querySelectorAll('.fb-node').forEach((g) => {
-      g.onclick = () => selectPlace(g.dataset.fbArea);
-      g.onkeydown = (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          selectPlace(g.dataset.fbArea);
-        }
-      };
+    const land = (FB.landPaths || []).map((d) => `<path d="${d}"/>`).join('');
+    const circles = [], labels = [];
+    for (const { area, x, y } of points) {
+      const { color, isSel, displayOnly, markerLabel, iconAnchor, html } = liveMapPin(area, offset, compact);
+      const cx = dx + x * scale, cy = dy + y * scale;
+      if (!displayOnly || isSel) {
+        circles.push(`<circle cx="${cx}" cy="${cy}" r="${scale * (isSel ? 3.4 : 2.5)}" stroke="${color}"
+          stroke-opacity="${isSel ? 0.55 : 0.25}" fill="${color}" fill-opacity="${displayOnly ? 0 : isSel ? 0.18 : 0.08}"
+          stroke-dasharray="${displayOnly ? '5 5' : 'none'}"/>`);
+      }
+      labels.push(`<button type="button" class="fb-node" data-fb-area="${area.id}" aria-label="${markerLabel}"
+        style="left:${cx - iconAnchor[0]}px;top:${cy - iconAnchor[1]}px">${html}</button>`);
+    }
+    host.innerHTML = `<svg aria-hidden="true"><g transform="translate(${dx} ${dy}) scale(${scale})"
+      fill="${landCol}" stroke="${landStroke}" stroke-width="${1.4 / scale}">${land}</g>${circles.join('')}</svg>${labels.join('')}`;
+    host.querySelectorAll('.fb-node').forEach((button) => {
+      button.onclick = () => selectPlace(button.dataset.fbArea);
     });
   }
 
@@ -1015,11 +1057,8 @@
     state.placeFocus = areaId;
     state.area = areaId;
     state.displayName = null;
-    if (state.leafletMap) {
-      const target = areaMeta(areaId);
-      state.leafletMap.flyTo([target.lat, target.lon], 11, { animate: !reducedMotion(), duration: 0.8 });
-    }
     renderLiveView();
+    fitLeafletBounds(true, areaMeta(areaId));
   }
 
   // ------------------------------------------------------------------ 3. SEARCH & GPS LOCATE

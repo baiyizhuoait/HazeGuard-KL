@@ -20,10 +20,10 @@ function region(id, values) {
   };
 }
 
-async function browserTest(t) {
+async function browserTest(t, { serviceWorkers = 'allow' } = {}) {
   const browser = await chromium.launch({ executablePath: process.env.HG_BROWSER_PATH });
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1120 }, reducedMotion: 'reduce', timezoneId: 'UTC' });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1120 }, reducedMotion: 'reduce', timezoneId: 'UTC', serviceWorkers });
   page.on('pageerror', (error) => assert.fail(error));
   return page;
 }
@@ -219,9 +219,53 @@ for (const direct of [false, true]) {
   });
 }
 
-test('offline test → val → test clears replay data and matches only exact map snapshots', async (t) => {
+test('a cached dashboard can replay August with all cities, rules and 26 nodes after going offline', async (t) => {
   const page = await browserTest(t);
   await liveFixture(page, [region('KL_City', [['10:00', 22]])]);
+  await openDashboard(page);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 15000 });
+  await page.context().setOffline(true);
+  await page.goto(base + '/?lang=en&theme=dark&view=replay', { waitUntil: 'domcontentloaded' });
+  await page.locator('#btn-skip-veil').click();
+  await expectText(page, '#rp-status', 'Full test set');
+  await expectText(page, '#rp-date-range', '2026-03-14 – 2026-10-31');
+  const date = page.locator('#rp-date');
+  assert.equal(await date.inputValue(), '2026-08-12');
+  await expectText(page, '#rp-hour-select option:checked', '12:00');
+  await expectText(page, '#rp-now-pm', '26.7');
+  await expectText(page, '#rp-pred-pm', '32.7');
+  await expectText(page, '#rp-pred-lv', 'L1');
+  await expectText(page, '#rp-valid-lbl', '15:00');
+  await page.locator('#rp-map-host svg').waitFor();
+  assert.equal(await page.locator('#rp-map-host .map-node').count(), 26);
+  await page.locator('#rp-rule').selectOption('M7');
+  await expectText(page, '#rp-pred-lv', 'L2');
+  await expectText(page, '#rp-pred-pm', '32.7');
+  await page.locator('#rp-reveal-btn').click();
+  await expectText(page, '#rp-outcome-text', '43.8 µg/m³ (L2)');
+  await screenshot(page, 'offline-august-replay.png');
+  await date.fill('2026-08-31');
+  for (const id of ['Port_Klang', 'Sepang', 'KL_City']) {
+    await page.locator('#rp-city').selectOption(id);
+    await page.locator('#rp-map-host [data-node="' + id + '"] circle[r="12"]').waitFor();
+    assert.equal(await date.inputValue(), '2026-08-31');
+    await expectText(page, '#rp-hour-select option:checked', '12:00');
+    assert.equal(await page.locator('#rp-hour-select option').count(), 24);
+  }
+  await page.locator('#rp-split').selectOption('val');
+  await expectText(page, '#rp-status', 'Full validation set');
+  await expectText(page, '#rp-date-range', '2025-07-25 – 2026-03-13');
+  await date.fill('2025-08-01');
+  await expectText(page, '#rp-issue-lbl', '08-01');
+  await page.locator('#rp-split').selectOption('test');
+  await expectText(page, '#rp-status', 'Full test set');
+  assert.equal(await date.inputValue(), '2026-08-31');
+});
+
+test('missing archives only show the labelled sample until a full replay retry succeeds', async (t) => {
+  const page = await browserTest(t, { serviceWorkers: 'block' });
+  await liveFixture(page, [region('KL_City', [['10:00', 22]])]);
+  await page.route('**/replay/*.json.gz', (route) => route.abort('failed'));
   await page.route('**/api/series?*', (route) => route.abort('failed'));
   await page.route('**/api/snapshot?*', (route) => route.abort('failed'));
   await openDashboard(page);
@@ -258,6 +302,12 @@ test('offline test → val → test clears replay data and matches only exact ma
   await page.locator('#rp-hour-select').selectOption('0');
   await page.locator('#rp-map-host svg').waitFor();
   await expectText(page, '#rp-now-pm', '20.1');
+  await page.unroute('**/api/series?*');
+  await page.unroute('**/api/snapshot?*');
+  await page.locator('#rp-retry').click();
+  await expectText(page, '#rp-pred-pm', '32.7');
+  assert.equal(await page.locator('#rp-date').inputValue(), '2026-08-12');
+  assert.equal(await page.locator('#rp-status').isVisible(), false);
 });
 
 test('local replay API serves distinct splits and the mixed benchmark displays frozen scores', async (t) => {
@@ -270,6 +320,10 @@ test('local replay API serves distinct splits and the mixed benchmark displays f
   await page.locator('#rp-chart-host svg').waitFor();
   assert.equal(await page.locator('#rp-status').isVisible(), false);
   const testDate = await page.locator('#rp-date').inputValue();
+  assert.equal(testDate, '2026-08-12');
+  assert.equal(await page.locator('#rp-date').getAttribute('min'), '2026-03-14');
+  assert.equal(await page.locator('#rp-date').getAttribute('max'), '2026-10-31');
+  await expectText(page, '#rp-hour-select option:checked', '12:00');
   await expectText(page, '#rp-scenarios-title', '完整测试集');
   await page.locator('#btn-lang').click();
   await expectText(page, '#rp-scenarios-title', 'full test set');

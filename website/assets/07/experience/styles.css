@@ -658,6 +658,8 @@ html[data-theme="dark"] .hg-map-node {
   width: 100%; min-width: 0; min-height: 42px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--border-strong);
   background: var(--surface-solid); font-size: 13.5px; text-overflow: ellipsis;
 }
+.rp-date-caption { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
+#rp-date-range { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .date-hour-row { display: flex; gap: 8px; min-width: 0; }
 .date-hour-row input { flex: 1.35; min-width: 0; }
 .date-hour-row select { flex: 1; min-width: 82px; }
@@ -710,6 +712,7 @@ html[data-theme="dark"] .hg-map-node {
 
 .rp-chart-host svg { display: block; width: 100%; height: auto; }
 .replay-status {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
   margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--border);
   border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--ink-2);
 }

@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-title" content="HazeGuard">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="stylesheet" href="/vendor/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=city-map-5">
+  <link rel="stylesheet" href="styles.css?v=replay-6">
 </head>
 <body data-risk="0">
   <!-- Subtle Air-Ribbon Backdrop (from original cover air-field motion) -->
@@ -453,9 +453,12 @@
           </select>
         </div>
         <div class="ctrl-group ctrl-datetime">
-          <label for="rp-date" data-i18n="ctrlDate">日期 &amp; 时刻 (MYT)</label>
+          <div class="rp-date-caption">
+            <label for="rp-date" data-i18n="ctrlDate">日期 &amp; 时刻 (MYT)</label>
+            <span id="rp-date-range"></span>
+          </div>
           <div class="date-hour-row">
-            <input id="rp-date" type="date" aria-label="选择历史日期" data-i18n-aria="rpDateAria">
+            <input id="rp-date" type="date" aria-label="选择历史日期" data-i18n-aria="rpDateAria" aria-describedby="rp-date-range">
             <select id="rp-hour-select" aria-label="选择小时" data-i18n-aria="rpHourAria"></select>
           </div>
         </div>
@@ -469,7 +472,10 @@
         </div>
       </div>
 
-      <p id="rp-status" class="replay-status" role="status" hidden></p>
+      <div id="rp-status" class="replay-status" hidden>
+        <span id="rp-status-text" role="status"></span>
+        <button type="button" id="rp-retry" class="btn-outline" data-i18n="retryReplay" hidden>重新加载完整数据</button>
+      </div>
 
       <!-- Main Replay Grid: Chart + 26-Node Transport Map -->
       <div class="glass-panel replay-grid">
@@ -630,6 +636,6 @@
 
   <script src="/vendor/leaflet.js"></script>
   <script src="geo-and-fallback.js"></script>
-  <script src="app.js?v=city-map-5"></script>
+  <script src="app.js?v=replay-6"></script>
 </body>
 </html>

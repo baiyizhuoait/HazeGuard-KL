@@ -14,6 +14,7 @@
     { id: 'Hulu_Langat', zh: '乌鲁冷岳', en: 'Hulu Langat', subZh: '雪州东南 · 仅读数', subEn: 'SE Selangor · reading only',
       lat: 3.114, lon: 101.815, model: false, aliases: ['hulu langat', '乌鲁冷岳', '加影东', 'semenyih'] },
   ];
+  const DEMO_ISSUE_TIME = '2026-08-12T12:00:00';
   const OFFLINE_REPLAY = [
     { city: 'KL_City', split: 'test', start: '2026-03-15T05:00:00', end: '2026-03-19T04:00:00' },
     { city: 'Port_Klang', split: 'test', start: '2026-03-15T05:00:00', end: '2026-03-19T04:00:00' },
@@ -142,6 +143,9 @@
       noForecast: '暂无预报',
       compareUnavailable: '出发地和目的地在同一时刻均有预报时才显示浓度差。',
       replayLoading: '正在加载回放…',
+      savedTest: '本机备份 · 完整测试集',
+      savedVal: '本机备份 · 完整验证集',
+      retryReplay: '重新加载完整数据',
       offlineTest: '离线测试集样本',
       offlineValUnavailable: '离线状态下无验证集回放',
       replayUnavailable: '当前选择暂无回放数据',
@@ -276,6 +280,9 @@
       noForecast: 'No forecast',
       compareUnavailable: 'A difference is shown when both locations have a forecast for the same time.',
       replayLoading: 'Loading replay…',
+      savedTest: 'Saved replay · Full test set',
+      savedVal: 'Saved replay · Full validation set',
+      retryReplay: 'Retry full replay',
       offlineTest: 'Offline test-set sample',
       offlineValUnavailable: 'No validation-set replay available offline',
       replayUnavailable: 'No replay data for this selection',
@@ -379,6 +386,7 @@
     rpSnapshot: null,
     rpSnapshotPending: false,
     rpSource: null,
+    rpLastTime: {},
     rpRequest: 0,
     rpFrame: 0,
     rpShowAll: true,
@@ -1782,14 +1790,48 @@
     return rows.map((vals) => Object.fromEntries(fields.map((field, i) => [field, vals[i]])));
   }
 
+  // The local server can stop while Chrome still has the dashboard open. The
+  // archives contain only the frozen experiment, never live air or user locations.
+  const replayPacks = new Map();
+  async function loadReplayPack(split) {
+    if (!replayPacks.has(split)) {
+      const task = (async () => {
+        const res = await fetch(`/replay/${split}.json.gz`);
+        if (!res.ok) throw new Error('Replay archive unavailable');
+        const blob = await res.blob();
+        // Some static hosts have already decoded Content-Encoding: gzip.
+        const magic = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+        const stream = magic[0] === 31 && magic[1] === 139
+          ? blob.stream().pipeThrough(new DecompressionStream('gzip')) : blob.stream();
+        const pack = await new Response(stream).json();
+        if (pack.split !== split || !pack.series || !pack.snapshots || !pack.nodes?.length) {
+          throw new Error('Invalid replay archive');
+        }
+        return pack;
+      })().catch(() => {
+        replayPacks.delete(split);
+        return null;
+      });
+      replayPacks.set(split, task);
+    }
+    const pack = await replayPacks.get(split);
+    const version = state.boot?.version;
+    if (!pack || !version || ['commit', 'featureHash', 'panelHash'].some((key) =>
+      !version[key] || pack.version?.[key] !== version[key])) return null;
+    return pack;
+  }
+
   async function loadReplaySeries(city, split) {
     try {
-      const res = await fetch(`/api/series?node=${encodeURIComponent(city)}&split=${split}`, { cache: 'no-store' });
+      const res = await fetch(`/api/series?node=${encodeURIComponent(city)}&split=${split}`,
+        { cache: 'no-store', signal: AbortSignal.timeout(5000) });
       if (res.ok) {
         const rows = replayRows(await res.json());
-        return { rows, status: rows.length ? null : 'replayUnavailable' };
+        if (rows.length) return { rows, status: null };
       }
     } catch (_) {}
+    const saved = (await loadReplayPack(split))?.series[city];
+    if (saved?.rows.length) return { rows: replayRows(saved), status: split === 'test' ? 'savedTest' : 'savedVal' };
     const sample = OFFLINE_REPLAY.find((entry) => entry.city === city && entry.split === split);
     const fb = sample && FB.seriesFallback?.[sample.city];
     if (fb?.rows.length) return { rows: replayRows(fb), status: 'offlineTest', sample };
@@ -1797,13 +1839,24 @@
   }
 
   async function loadSnapshot(ts, split, rule) {
-    try {
-      const res = await fetch(`/api/snapshot?time=${encodeURIComponent(ts)}&mode=current&rule=${rule}`, { cache: 'no-store' });
-      if (res.ok) {
-        const nodes = await res.json();
-        return nodes.some((n) => Number.isFinite(n.pm) || Number.isFinite(n.windSpeed)) ? nodes : null;
-      }
-    } catch (_) {}
+    if (!state.rpSource?.status || state.rpSource.sample) {
+      try {
+        const res = await fetch(`/api/snapshot?time=${encodeURIComponent(ts)}&mode=current&rule=${rule}`,
+          { cache: 'no-store', signal: AbortSignal.timeout(3500) });
+        if (res.ok) {
+          const nodes = await res.json();
+          return nodes.some((n) => Number.isFinite(n.pm) || Number.isFinite(n.windSpeed)) ? nodes : null;
+        }
+      } catch (_) {}
+    }
+    const pack = await loadReplayPack(split);
+    const frame = pack?.snapshots[ts];
+    if (frame?.length && frame.length === pack.nodes.length) {
+      return pack.nodes.map((node, i) => {
+        const [pm, windSpeed, windDirection] = frame[i];
+        return { ...node, pm, level: levelOf(pm), windSpeed, windDirection };
+      });
+    }
     return split === 'test' ? FB.snapshotsFallback?.[ts] ?? null : null;
   }
 
@@ -1813,7 +1866,8 @@
     const { status: key, sample } = state.rpSource || {};
     const label = key ? dict[key] : '';
     status.hidden = !label;
-    status.textContent = sample
+    $('#rp-retry').hidden = !sample && (state.rpRows.length > 0 || key === 'replayLoading');
+    $('#rp-status-text').textContent = sample
       ? `${label} · ${isZh() ? areaMeta(sample.city).zh : areaMeta(sample.city).en} · ${sample.start.slice(0, 16).replace('T', ' ')} – ${sample.end.slice(0, 16).replace('T', ' ')} MYT`
       : label;
     if (!state.rpRows.length) {
@@ -1837,6 +1891,7 @@
     state.rpReveal = false;
     pauseReplay();
     $('#rp-date').value = $('#rp-date').min = $('#rp-date').max = '';
+    $('#rp-date-range').textContent = '';
     $('#rp-scenarios').hidden = true;
     for (const id of ['rp-hour-select', 'rp-moments-strip', 'rp-chart-host', 'rp-outcome-text']) $(`#${id}`).replaceChildren();
     for (const id of ['rp-now-pm', 'rp-pred-pm', 'rp-interval-range', 'rp-prob-text']) {
@@ -1859,8 +1914,11 @@
     }
   }
 
-  async function initReplayView({ jumpFeatured = false } = {}) {
+  async function initReplayView() {
     const request = ++state.rpRequest;
+    if (state.rpRows.length && !state.rpSource?.sample) {
+      state.rpLastTime[state.rpSplit] = state.rpRows[state.rpIdx].timestamp;
+    }
     state.rpCity = $('#rp-city').value; state.rpSplit = $('#rp-split').value; state.rpRule = $('#rp-rule').value;
     state.rpSource = { status: 'replayLoading' };
     resetReplayFrame();
@@ -1881,15 +1939,11 @@
     const dateInput = $('#rp-date');
     dateInput.min = rows[0].timestamp.slice(0, 10);
     dateInput.max = rows[rows.length - 1].timestamp.slice(0, 10);
+    $('#rp-date-range').textContent = `${dateInput.min} – ${dateInput.max}`;
 
-    if (jumpFeatured && FB.featuredIssueTime) {
-      const fi = rows.findIndex((r) => r.timestamp === FB.featuredIssueTime);
-      state.rpIdx = fi >= 0 ? fi : Math.floor(rows.length / 2);
-    } else {
-      const defTs = FB.featuredIssueTime || state.boot?.defaultTime;
-      const fi = defTs ? rows.findIndex((r) => r.timestamp === defTs) : -1;
-      state.rpIdx = fi >= 0 ? fi : Math.floor(rows.length / 2);
-    }
+    const preferred = result.sample ? FB.featuredIssueTime : state.rpLastTime[state.rpSplit] ?? DEMO_ISSUE_TIME;
+    const selected = rows.findIndex((r) => r.timestamp === preferred);
+    state.rpIdx = selected >= 0 ? selected : Math.floor(rows.length / 2);
 
     renderNotableMoments();
     await renderReplayFrame();
@@ -2157,7 +2211,7 @@
       b.setAttribute('aria-selected', String(act));
     });
     if (state.view === 'live') requestAnimationFrame(() => state.leafletMap?.invalidateSize());
-    if (state.view === 'replay' && !state.rpRows.length) initReplayView({ jumpFeatured: true });
+    if (state.view === 'replay' && (!state.rpRows.length || state.rpSource?.sample)) initReplayView();
   }
 
   function wireEvents() {
@@ -2217,11 +2271,17 @@
 
     $('#rp-city').onchange = () => initReplayView();
     $('#rp-split').onchange = () => initReplayView();
+    $('#rp-retry').onclick = () => initReplayView();
     $('#rp-rule').onchange = () => { state.rpRule = $('#rp-rule').value; renderNotableMoments(); renderReplayFrame(); };
     $('#rp-date').onchange = () => {
       const day = $('#rp-date').value;
-      const idx = state.rpRows.findIndex((r) => r.timestamp.startsWith(day));
-      if (idx >= 0) { state.rpIdx = idx; renderReplayFrame(); }
+      const current = state.rpRows[state.rpIdx];
+      if (!current) return;
+      const sameHour = state.rpRows.findIndex((r) => r.timestamp === day + current.timestamp.slice(10));
+      const idx = sameHour >= 0 ? sameHour : state.rpRows.findIndex((r) => day && r.timestamp.startsWith(day));
+      if (idx < 0) { syncDateAndHours(current); return; }
+      state.rpIdx = idx;
+      renderReplayFrame();
     };
     $('#rp-hour-select').onchange = () => { state.rpIdx = Number($('#rp-hour-select').value); renderReplayFrame(); };
     $('#rp-prev').onclick = () => { if (state.rpIdx > 0) { state.rpIdx -= 1; renderReplayFrame(); } };
